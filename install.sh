@@ -259,9 +259,13 @@ find_cloudflared_bin() {
 
 is_cloudflared_service_configured() {
   local os="$1"
-  if [ "$os" = "linux" ] && [ -f "/etc/systemd/system/${CF_SERVICE_NAME}.service" ]; then
+  if [ "$os" = "linux" ] && { [ -f "/etc/systemd/system/${CF_SERVICE_NAME}.service" ] || [ -f "/etc/systemd/system/cloudflared.service" ]; }; then
     return 0
   elif [ "$os" = "darwin" ] && [ -f "${HOME}/Library/LaunchAgents/${CF_LAUNCHD_LABEL}.plist" ]; then
+    return 0
+  elif pgrep -x cloudflared >/dev/null 2>&1; then
+    return 0
+  elif [ -n "$(find_cloudflared_bin || true)" ]; then
     return 0
   fi
   return 1
@@ -433,7 +437,7 @@ prompt_cloudflare_tunnel() {
   local arch="$2"
 
   if is_cloudflared_service_configured "$os"; then
-    info "Cloudflare Tunnel (${CF_SERVICE_NAME}) is already configured. Checking for cloudflared updates..."
+    info "Cloudflare Tunnel is already installed. Checking for cloudflared updates..."
     install_or_update_cloudflared "$os" "$arch" || true
     return
   fi
