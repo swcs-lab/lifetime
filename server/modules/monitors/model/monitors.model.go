@@ -7,22 +7,22 @@ import (
 	"gorm.io/gorm"
 )
 
-// ServerGroup groups related servers together in the `groups` table.
-type ServerGroup struct {
+// Group groups related servers together in the `groups` table.
+type Group struct {
 	ID        string    `gorm:"primaryKey;size:36" json:"id"`
 	Name      string    `gorm:"size:100;not null" json:"name"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
-	Monitors  []Monitor `gorm:"foreignKey:GroupID" json:"monitors,omitempty"`
+	Monitors  []Server  `gorm:"foreignKey:GroupID" json:"monitors,omitempty"`
 }
 
 // TableName overrides the table name to `groups`.
-func (ServerGroup) TableName() string {
+func (Group) TableName() string {
 	return "groups"
 }
 
 // BeforeCreate assigns a UUIDv7 primary key if unset.
-func (g *ServerGroup) BeforeCreate(_ *gorm.DB) error {
+func (g *Group) BeforeCreate(_ *gorm.DB) error {
 	if g.ID == "" {
 		u, err := uuid.NewV7()
 		if err != nil {
@@ -33,8 +33,8 @@ func (g *ServerGroup) BeforeCreate(_ *gorm.DB) error {
 	return nil
 }
 
-// Monitor represents a monitored server in the `servers` table.
-type Monitor struct {
+// Server represents a monitored server in the `servers` table.
+type Server struct {
 	ID                  string     `gorm:"primaryKey;size:36" json:"id"`
 	GroupID             string     `gorm:"index;size:36;not null" json:"group_id"`
 	Name                string     `gorm:"size:120;not null" json:"name"`
@@ -52,12 +52,12 @@ type Monitor struct {
 }
 
 // TableName overrides the table name to `servers`.
-func (Monitor) TableName() string {
+func (Server) TableName() string {
 	return "servers"
 }
 
 // BeforeCreate assigns a UUIDv7 primary key if unset.
-func (m *Monitor) BeforeCreate(_ *gorm.DB) error {
+func (m *Server) BeforeCreate(_ *gorm.DB) error {
 	if m.ID == "" {
 		u, err := uuid.NewV7()
 		if err != nil {

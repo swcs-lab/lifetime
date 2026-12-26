@@ -72,7 +72,7 @@ func (e *Engine) runScheduler(ctx context.Context) {
 }
 
 func (e *Engine) checkDueMonitors(ctx context.Context) {
-	var monitors []model.Monitor
+	var monitors []model.Server
 	if err := e.db.WithContext(ctx).Where("is_active = ? AND status != ?", true, "paused").Find(&monitors).Error; err != nil {
 		log.Printf("monitor scheduler query error: %v", err)
 		return
@@ -90,14 +90,14 @@ func (e *Engine) checkDueMonitors(ctx context.Context) {
 		}
 
 		e.wg.Add(1)
-		go func(target model.Monitor) {
+		go func(target model.Server) {
 			defer e.wg.Done()
 			e.executeProbe(ctx, target)
 		}(m)
 	}
 }
 
-func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
+func (e *Engine) executeProbe(ctx context.Context, m model.Server) {
 	probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
@@ -117,7 +117,7 @@ func RecordProbeResult(
 	ctx context.Context,
 	db *gorm.DB,
 	records *archive.RecordStore,
-	m model.Monitor,
+	m model.Server,
 	ok bool,
 	code int,
 	elapsedMs int64,
@@ -188,10 +188,10 @@ func RecordProbeResult(
 		}
 	}
 
-	_ = db.WithContext(ctx).Model(&model.Monitor{}).Where("id = ?", m.ID).Updates(updates).Error
+	_ = db.WithContext(ctx).Model(&model.Server{}).Where("id = ?", m.ID).Updates(updates).Error
 }
 
-func dispatchNotifications(ctx context.Context, db *gorm.DB, m model.Monitor, status, code, shortReason, fullReason string, now time.Time) {
+func dispatchNotifications(ctx context.Context, db *gorm.DB, m model.Server, status, code, shortReason, fullReason string, now time.Time) {
 	var channels []notifModel.NotificationChannel
 	if err := db.WithContext(ctx).Where("is_active = ?", true).Find(&channels).Error; err != nil {
 		return
@@ -215,7 +215,7 @@ func dispatchNotifications(ctx context.Context, db *gorm.DB, m model.Monitor, st
 	}
 }
 
-func resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, m model.Monitor, now time.Time) {
+func resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, m model.Server, now time.Time) {
 	var ev model.MonitorEvent
 	if err := recordDB.WithContext(ctx).
 		Where("server_id = ? AND status = ? AND resolved_at IS NULL", m.ID, "down").
@@ -232,7 +232,7 @@ func resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, m model.Moni
 	}
 }
 
-func (e *Engine) runProbe(ctx context.Context, m model.Monitor) (bool, int, string, string) {
+func (e *Engine) runProbe(ctx context.Context, m model.Server) (bool, int, string, string) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.Target, nil)
 	if err != nil {
 		return false, 0, "Invalid URL", "Invalid monitor URL configuration."

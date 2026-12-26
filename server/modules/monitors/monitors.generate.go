@@ -9,8 +9,8 @@ import (
 // Migrate runs GORM auto-migration for `groups`, `servers`, and `announcements` in database.db.
 func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(
-		&model.ServerGroup{},
-		&model.Monitor{},
+		&model.Group{},
+		&model.Server{},
 		&model.Announcement{},
 	); err != nil {
 		return err

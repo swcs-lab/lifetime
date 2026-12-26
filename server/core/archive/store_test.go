@@ -23,11 +23,11 @@ func TestRecordStoreCreatesYearlyDBWithOnlyRecordTables(t *testing.T) {
 	if !db.Migrator().HasTable(&model.MonitorEvent{}) {
 		t.Fatalf("expected monitor_events table in 2026.db")
 	}
-	if db.Migrator().HasTable(&model.Monitor{}) {
-		t.Fatalf("monitors table must NOT exist in 2026.db")
+	if db.Migrator().HasTable(&model.Server{}) {
+		t.Fatalf("servers table must NOT exist in 2026.db")
 	}
-	if db.Migrator().HasTable(&model.ServerGroup{}) {
-		t.Fatalf("server_groups table must NOT exist in 2026.db")
+	if db.Migrator().HasTable(&model.Group{}) {
+		t.Fatalf("groups table must NOT exist in 2026.db")
 	}
 
 	if _, err := filepath.Abs(filepath.Join(dir, "2026.db")); err != nil {

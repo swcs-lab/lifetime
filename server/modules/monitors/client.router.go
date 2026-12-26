@@ -98,12 +98,12 @@ func syncClientFormat(ctx context.Context, db *gorm.DB, apiKeyID, formatStr stri
 			continue
 		}
 
-		var grp model.ServerGroup
+		var grp model.Group
 		if err := db.WithContext(ctx).Where("id = ?", groupID).First(&grp).Error; err != nil {
 			continue
 		}
 
-		var existing model.Monitor
+		var existing model.Server
 		err := db.WithContext(ctx).
 			Where("api_key_id = ? AND group_id = ? AND target = ?", apiKeyID, groupID, target).
 			First(&existing).Error
@@ -117,7 +117,7 @@ func syncClientFormat(ctx context.Context, db *gorm.DB, apiKeyID, formatStr stri
 			continue
 		}
 
-		srv := model.Monitor{
+		srv := model.Server{
 			GroupID:  groupID,
 			Name:     name,
 			Target:   target,
@@ -132,7 +132,7 @@ func syncClientFormat(ctx context.Context, db *gorm.DB, apiKeyID, formatStr stri
 }
 
 func listClientTargets(ctx context.Context, db *gorm.DB, apiKeyID string) []clientTargetDTO {
-	var servers []model.Monitor
+	var servers []model.Server
 	_ = db.WithContext(ctx).
 		Where("source = ? AND api_key_id = ? AND is_active = ? AND status != ?", "client", apiKeyID, true, "paused").
 		Order("created_at ASC").
@@ -225,7 +225,7 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 			return response.Error(c, fiber.StatusUnprocessableEntity, "server_id is required", "validation_error")
 		}
 
-		var srv model.Monitor
+		var srv model.Server
 		if err := db.WithContext(c.UserContext()).
 			Where("id = ? AND api_key_id = ? AND source = ?", req.ServerID, apiKeyID, "client").
 			First(&srv).Error; err != nil {
@@ -266,7 +266,7 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 
 	integrationGroup := v1.Group("/integration", authMW)
 	integrationGroup.Get("", func(c *fiber.Ctx) error {
-		var groups []model.ServerGroup
+		var groups []model.Group
 		if err := db.WithContext(c.UserContext()).Preload("Monitors", func(tx *gorm.DB) *gorm.DB {
 			return tx.Order("created_at ASC")
 		}).Order("created_at ASC").Find(&groups).Error; err != nil {
