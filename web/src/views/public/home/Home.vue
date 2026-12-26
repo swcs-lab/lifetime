@@ -8,7 +8,11 @@ import FloatingStats from '@/components/status/FloatingStats.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import UptimeBar90 from '@/components/status/UptimeBar90.vue'
-import { fetchEventFeed, fetchMonitorList } from '@/services/status.service'
+import {
+  fetchEventFeed,
+  fetchMonitorList,
+  type PublicMonitorSummary,
+} from '@/services/status.service'
 import { useStatusStore } from '@/stores/statusStore'
 
 const statusStore = useStatusStore()
@@ -16,7 +20,7 @@ const page = ref(1)
 
 const { data: overview, isPending, refetch } = useQuery({
   key: () => ['public-monitors', page.value],
-  query: () => fetchMonitorList(page.value, 20),
+  query: () => fetchMonitorList(page.value, 50),
 })
 
 const { data: feed } = useQuery({
@@ -42,13 +46,25 @@ onUnmounted(() => {
   if (timer) window.clearInterval(timer)
 })
 
-const firstMonitorId = computed(() => overview.value?.monitors[0]?.id ?? 1)
+const firstMonitorId = computed(() => overview.value?.monitors[0]?.id ?? null)
+
+const groupedMonitors = computed(() => {
+  const map = new Map<string, PublicMonitorSummary[]>()
+  for (const m of overview.value?.monitors ?? []) {
+    const key = m.group_name || 'Servers'
+    const arr = map.get(key) ?? []
+    arr.push(m)
+    map.set(key, arr)
+  }
+  return Array.from(map.entries()).map(([groupName, monitors]) => ({ groupName, monitors }))
+})
 
 const overallHeadline = computed(() => {
   const ov = overview.value
   if (!ov) return 'Loading...'
+  if (ov.total_count === 0) return 'No monitors configured'
   if (ov.down_count > 0) return `${ov.down_count} monitor${ov.down_count > 1 ? 's' : ''} down`
-  if (ov.paused_count === ov.total_count && ov.total_count > 0) return 'Monitoring paused'
+  if (ov.paused_count === ov.total_count) return 'Monitoring paused'
   return 'All systems operational'
 })
 
@@ -65,7 +81,7 @@ const formattedUpdated = computed(() => {
 <template>
   <div class="min-h-screen flex flex-col">
     <StatusHeader
-      :title="overview?.title ?? 'Lifetime Application Status'"
+      :title="overview?.title ?? 'Lifetime Status'"
       subtitle="Service status"
       :last-updated="formattedUpdated"
       :countdown="statusStore.countdown"
@@ -80,12 +96,13 @@ const formattedUpdated = computed(() => {
             class="w-7 h-7 rounded-full inline-block shrink-0"
             :class="{
               'bg-[#3bd671] shadow-[0_0_0_6px_rgba(59,214,113,0.18)]':
-                overview?.overall_status === 'operational',
+                overview && overview.total_count > 0 && overview.overall_status === 'operational',
               'bg-[#f59e0b] shadow-[0_0_0_6px_rgba(245,158,11,0.18)]':
                 overview?.overall_status === 'degraded',
               'bg-[#df484a] shadow-[0_0_0_6px_rgba(223,72,74,0.18)]':
                 overview?.overall_status === 'down',
-              'bg-[#9ca3af]': !overview || overview.overall_status === 'paused',
+              'bg-[#9ca3af]':
+                !overview || overview.total_count === 0 || overview.overall_status === 'paused',
             }"
           />
           <h2 class="text-[22px] font-bold text-[#131a26] m-0">
@@ -104,7 +121,7 @@ const formattedUpdated = computed(() => {
         </div>
       </section>
 
-      <!-- Monitors List (90-day uptime) -->
+      <!-- Monitors List Grouped (non-accordion) -->
       <section id="monitors" class="mb-7">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h2 class="text-[18px] font-bold text-[#131a26]">
@@ -112,6 +129,7 @@ const formattedUpdated = computed(() => {
             <small class="text-[#687790] font-normal ml-1">Last 90 days</small>
           </h2>
           <RouterLink
+            v-if="firstMonitorId"
             :to="`/${firstMonitorId}/calendar`"
             class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] hover:text-[#131a26] transition-colors"
           >
@@ -127,69 +145,64 @@ const formattedUpdated = computed(() => {
           </div>
         </div>
 
-        <div v-else class="status-card divide-y divide-[#e5e5e5]">
-          <div v-for="m in overview?.monitors" :key="m.id" class="p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <RouterLink
-                  :to="`/${m.id}`"
-                  class="text-[16px] font-bold text-[#131a26] hover:text-[#26b859] transition-colors truncate"
-                >
-                  {{ m.name }}
-                </RouterLink>
-                <span
-                  class="text-[11px] font-medium uppercase px-2 py-0.5 rounded bg-[#f1f4f8] text-[#687790]"
-                >
-                  {{ m.type }}
-                </span>
-                <span class="text-[13px] text-[#687790]">{{ m.uptime_90_days }}</span>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <span
-                  class="inline-flex items-center gap-1.5 text-[13px] font-bold"
-                  :class="{
-                    'text-[#26b859]': m.status === 'up',
-                    'text-[#df484a]': m.status === 'down',
-                    'text-[#687790]': m.status === 'paused',
-                  }"
-                >
-                  <span
-                    class="w-2 h-2 rounded-full"
-                    :class="{
-                      'bg-[#3bd671]': m.status === 'up',
-                      'bg-[#df484a]': m.status === 'down',
-                      'bg-[#9ca3af]': m.status === 'paused',
-                    }"
-                  />
-                  {{ m.status === 'up' ? 'Operational' : m.status === 'down' ? 'Down' : 'Paused' }}
-                </span>
-              </div>
-            </div>
-
-            <UptimeBar90 :ratios="m.daily_ratios" />
-          </div>
+        <div
+          v-else-if="groupedMonitors.length === 0"
+          class="status-card p-8 text-center text-[14px] text-[#687790]"
+        >
+          No monitors configured yet.
+          <RouterLink to="/login" class="text-[#10b981] font-medium hover:underline ml-1">
+            Sign in to add your first server
+          </RouterLink>
         </div>
 
-        <!-- Pagination -->
-        <div
-          v-if="overview && overview.total_pages > 1"
-          class="flex items-center justify-center gap-2 mt-4"
-        >
-          <button
-            v-for="p in overview.total_pages"
-            :key="p"
-            type="button"
-            class="px-3 py-1 rounded text-[13px] border cursor-pointer"
-            :class="
-              p === page
-                ? 'bg-[#131a26] text-white border-[#131a26]'
-                : 'bg-white text-[#687790] border-[#e5e5e5] hover:text-[#131a26]'
-            "
-            @click="page = p"
-          >
-            {{ p }}
-          </button>
+        <div v-else class="space-y-5">
+          <div v-for="grp in groupedMonitors" :key="grp.groupName" class="status-card overflow-hidden">
+            <div class="px-5 py-3 bg-[#f8f9fb] border-b border-[#e5e5e5] flex items-center justify-between">
+              <h3 class="text-[14px] font-bold text-[#131a26]">{{ grp.groupName }}</h3>
+              <span class="text-[12px] text-[#687790]">
+                {{ grp.monitors.length }} server{{ grp.monitors.length > 1 ? 's' : '' }}
+              </span>
+            </div>
+
+            <div class="divide-y divide-[#e5e5e5]">
+              <div v-for="m in grp.monitors" :key="m.id" class="p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <RouterLink
+                      :to="`/${m.id}`"
+                      class="text-[16px] font-bold text-[#131a26] hover:text-[#26b859] transition-colors truncate"
+                    >
+                      {{ m.name }}
+                    </RouterLink>
+                    <span class="text-[13px] text-[#687790]">{{ m.uptime_90_days }}</span>
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    <span
+                      class="inline-flex items-center gap-1.5 text-[13px] font-bold"
+                      :class="{
+                        'text-[#26b859]': m.status === 'up',
+                        'text-[#df484a]': m.status === 'down',
+                        'text-[#687790]': m.status === 'paused',
+                      }"
+                    >
+                      <span
+                        class="w-2 h-2 rounded-full"
+                        :class="{
+                          'bg-[#3bd671]': m.status === 'up',
+                          'bg-[#df484a]': m.status === 'down',
+                          'bg-[#9ca3af]': m.status === 'paused',
+                        }"
+                      />
+                      {{ m.status === 'up' ? 'Operational' : m.status === 'down' ? 'Down' : 'Paused' }}
+                    </span>
+                  </div>
+                </div>
+
+                <UptimeBar90 :ratios="m.daily_ratios" />
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

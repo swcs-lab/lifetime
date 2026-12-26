@@ -51,7 +51,7 @@ function exportCsv() {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-[22px] font-bold text-[#131a26]">Reports</h1>
-        <p class="text-[13px] text-[#687790]">SLA uptime summary and exportable incident logs.</p>
+        <p class="text-[13px] text-[#687790]">SLA uptime summary by group and exportable incident logs.</p>
       </div>
 
       <button
@@ -72,8 +72,8 @@ function exportCsv() {
       <table class="w-full text-left border-collapse text-[13px]">
         <thead>
           <tr class="border-b border-[#e5e5e5] text-[#687790] text-[12px] uppercase">
+            <th class="py-3 px-4 font-medium">Group</th>
             <th class="py-3 px-4 font-medium">Server</th>
-            <th class="py-3 px-4 font-medium">Type</th>
             <th class="py-3 px-4 font-medium">Status</th>
             <th class="py-3 px-4 font-medium">90d Uptime</th>
             <th class="py-3 px-4 font-medium">Latency</th>
@@ -81,8 +81,8 @@ function exportCsv() {
         </thead>
         <tbody class="divide-y divide-[#e5e5e5]">
           <tr v-for="m in overview?.monitors" :key="m.id" class="hover:bg-[#f8f9fb]">
+            <td class="py-3 px-4 text-[#687790]">{{ m.group_name }}</td>
             <td class="py-3 px-4 font-semibold text-[#131a26]">{{ m.name }}</td>
-            <td class="py-3 px-4 text-[#687790]">{{ m.type }}</td>
             <td class="py-3 px-4">
               <span
                 class="px-2 py-0.5 rounded text-[11px] font-bold uppercase"
@@ -99,6 +99,9 @@ function exportCsv() {
             </td>
             <td class="py-3 px-4 font-bold text-[#131a26]">{{ m.uptime_90_days }}</td>
             <td class="py-3 px-4 text-[#687790]">{{ m.last_response_time_ms }} ms</td>
+          </tr>
+          <tr v-if="!overview || overview.monitors.length === 0">
+            <td colspan="5" class="py-8 text-center text-[#687790]">No servers configured yet.</td>
           </tr>
         </tbody>
       </table>

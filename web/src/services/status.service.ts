@@ -17,6 +17,7 @@ const OverallUptimeSchema = z.object({
 
 const PublicMonitorSummarySchema = z.object({
   id: z.number(),
+  group_id: z.number().optional().default(0),
   name: z.string(),
   type: z.string(),
   status: z.string(),

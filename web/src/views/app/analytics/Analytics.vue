@@ -11,11 +11,12 @@ const { data: overview } = useQuery({
 })
 
 const selectedId = ref<number | null>(null)
-const activeMonitorId = computed(() => selectedId.value ?? overview.value?.monitors[0]?.id ?? 1)
+const activeMonitorId = computed(() => selectedId.value ?? overview.value?.monitors[0]?.id ?? null)
 
 const { data: detail } = useQuery({
   key: () => ['app-analytics-detail', activeMonitorId.value],
-  query: () => fetchMonitorDetail(activeMonitorId.value, 1, 10),
+  query: () => fetchMonitorDetail(activeMonitorId.value!, 1, 10),
+  enabled: () => activeMonitorId.value !== null,
 })
 
 const maxLatency = computed(() => {
@@ -29,7 +30,7 @@ const maxLatency = computed(() => {
     <div>
       <h1 class="text-[22px] font-bold text-[#131a26]">Analytics</h1>
       <p class="text-[13px] text-[#687790]">
-        Uptime windows and response-time latency comparison across your servers.
+        Uptime windows and response-time latency comparison grouped across your servers.
       </p>
     </div>
 
@@ -69,12 +70,13 @@ const maxLatency = computed(() => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-[16px] font-bold text-[#131a26]">Response Time Trend</h2>
         <select
-          :value="activeMonitorId"
+          v-if="overview && overview.monitors.length > 0"
+          :value="activeMonitorId ?? ''"
           class="px-3 py-1.5 rounded-lg border border-[#e5e5e5] bg-white text-[13px] text-[#131a26] w-full sm:w-auto"
           @change="selectedId = Number(($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="m in overview?.monitors" :key="m.id" :value="m.id">
-            {{ m.name }}
+          <option v-for="m in overview.monitors" :key="m.id" :value="m.id">
+            {{ m.group_name }} · {{ m.name }}
           </option>
         </select>
       </div>
@@ -106,9 +108,17 @@ const maxLatency = computed(() => {
     <!-- Server Latency Comparison -->
     <div class="status-card p-5 space-y-3">
       <h2 class="text-[16px] font-bold text-[#131a26]">Server Latency Comparison</h2>
+      <div
+        v-if="!overview || overview.monitors.length === 0"
+        class="py-4 text-center text-[13px] text-[#687790]"
+      >
+        No servers added yet.
+      </div>
       <div v-for="m in overview?.monitors" :key="m.id" class="space-y-1">
         <div class="flex items-center justify-between text-[13px]">
-          <span class="font-medium text-[#131a26]">{{ m.name }}</span>
+          <span class="font-medium text-[#131a26]">
+            <span class="text-[#687790] mr-1.5">[{{ m.group_name }}]</span>{{ m.name }}
+          </span>
           <span class="text-[#687790]">{{ m.last_response_time_ms }} ms</span>
         </div>
         <div class="w-full h-2.5 rounded-full bg-[#f1f4f8] overflow-hidden">

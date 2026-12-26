@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ArrowLeft, Lock, RefreshCw } from 'lucide-vue-next'
+import { ArrowLeft, LayoutDashboard, LogIn, RefreshCw } from 'lucide-vue-next'
+import { computed } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import logoSvg from '@/assets/logo.svg'
+import { useAuthStore } from '@/stores/authStore'
 
 interface Props {
   title?: string
@@ -24,6 +26,8 @@ withDefaults(defineProps<Props>(), {
 })
 
 const route = useRoute()
+const authStore = useAuthStore()
+const isLoggedIn = computed(() => authStore.isAuthenticated && !authStore.mustChangePassword)
 </script>
 
 <template>
@@ -88,11 +92,12 @@ const route = useRoute()
           </RouterLink>
 
           <RouterLink
-            to="/app/dashboard"
+            :to="isLoggedIn ? '/app/dashboard' : '/login'"
             class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[#687790] hover:text-[#131a26] hover:bg-[#f1f4f8] transition-colors"
           >
-            <Lock class="w-3.5 h-3.5" />
-            <span>Admin</span>
+            <LayoutDashboard v-if="isLoggedIn" class="w-3.5 h-3.5" />
+            <LogIn v-else class="w-3.5 h-3.5" />
+            <span>{{ isLoggedIn ? 'Admin' : 'Login' }}</span>
           </RouterLink>
         </nav>
 

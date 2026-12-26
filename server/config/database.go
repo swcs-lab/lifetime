@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"lifetime/server/modules/monitors"
+	"lifetime/server/modules/notifications"
 	"lifetime/server/modules/settings"
 )
 
@@ -42,6 +43,9 @@ func NewDatabase(dbPath string) (*gorm.DB, error) {
 
 	if err := monitors.Migrate(db); err != nil {
 		return nil, fmt.Errorf("auto-migrate monitors: %w", err)
+	}
+	if err := notifications.Migrate(db); err != nil {
+		return nil, fmt.Errorf("auto-migrate notifications: %w", err)
 	}
 	if err := settings.Migrate(db); err != nil {
 		return nil, fmt.Errorf("auto-migrate settings: %w", err)

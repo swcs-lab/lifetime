@@ -20,6 +20,7 @@ import (
 	"lifetime/server/core/response"
 	"lifetime/server/modules/auth"
 	"lifetime/server/modules/monitors"
+	"lifetime/server/modules/notifications"
 	"lifetime/server/modules/settings"
 )
 
@@ -72,6 +73,7 @@ func NewApp(db *gorm.DB, webFS fs.FS, jwtSecret, version string, hotReload bool)
 	auth.Routes(v1, db, jwtSecret)
 	settings.Routes(v1, db, jwtSecret)
 	monitors.Routes(v1, db, jwtSecret)
+	notifications.Routes(v1, db, jwtSecret)
 
 	// Never fall back to SPA index.html for unknown API routes.
 	app.Use("/api/*", func(c *fiber.Ctx) error {

@@ -4,7 +4,11 @@ import { useQuery } from '@pinia/colada'
 import { Activity, AlertTriangle, CheckCircle2, PauseCircle, Server } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { fetchEventFeed, fetchMonitorList } from '@/services/status.service'
+import {
+  fetchEventFeed,
+  fetchMonitorList,
+  type PublicMonitorSummary,
+} from '@/services/status.service'
 
 const { data: overview, isPending } = useQuery({
   key: () => ['app-dashboard-overview'],
@@ -22,6 +26,17 @@ const avgLatency = computed(() => {
   const sum = list.reduce((acc, m) => acc + m.last_response_time_ms, 0)
   return Math.round(sum / list.length)
 })
+
+const groupedMonitors = computed(() => {
+  const map = new Map<string, PublicMonitorSummary[]>()
+  for (const m of overview.value?.monitors ?? []) {
+    const key = m.group_name || 'Servers'
+    const arr = map.get(key) ?? []
+    arr.push(m)
+    map.set(key, arr)
+  }
+  return Array.from(map.entries()).map(([groupName, monitors]) => ({ groupName, monitors }))
+})
 </script>
 
 <template>
@@ -29,7 +44,7 @@ const avgLatency = computed(() => {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-[22px] font-bold text-[#131a26]">Dashboard</h1>
-        <p class="text-[13px] text-[#687790]">Real-time overview of monitored servers and uptime health.</p>
+        <p class="text-[13px] text-[#687790]">Real-time overview of server groups and uptime health.</p>
       </div>
       <RouterLink
         to="/app/servers"
@@ -80,54 +95,66 @@ const avgLatency = computed(() => {
       </div>
     </div>
 
-    <!-- Live Server Status -->
-    <div class="status-card overflow-hidden">
-      <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
-        <h2 class="text-[16px] font-bold text-[#131a26]">Live Server Health</h2>
-        <span class="text-[12px] text-[#687790]">90-day uptime</span>
-      </div>
+    <!-- Live Server Health by Group (non-accordion) -->
+    <div v-if="isPending" class="status-card p-6 text-center text-[14px] text-[#687790]">
+      Loading monitors...
+    </div>
 
-      <div v-if="isPending" class="p-6 text-center text-[14px] text-[#687790]">
-        Loading monitors...
-      </div>
+    <div
+      v-else-if="groupedMonitors.length === 0"
+      class="status-card p-8 text-center text-[14px] text-[#687790]"
+    >
+      No servers configured yet.
+      <RouterLink to="/app/servers" class="text-[#10b981] font-medium hover:underline ml-1">
+        Create a group and add your first server
+      </RouterLink>
+    </div>
 
-      <div v-else class="divide-y divide-[#e5e5e5]">
-        <div
-          v-for="m in overview?.monitors"
-          :key="m.id"
-          class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#f8f9fb]"
-        >
-          <div class="flex items-center gap-3 min-w-0">
-            <span
-              class="w-2.5 h-2.5 rounded-full shrink-0"
-              :class="{
-                'bg-[#3bd671]': m.status === 'up',
-                'bg-[#df484a]': m.status === 'down',
-                'bg-[#9ca3af]': m.status === 'paused',
-              }"
-            />
-            <div class="min-w-0">
-              <RouterLink
-                :to="`/${m.id}`"
-                class="font-semibold text-[14px] text-[#131a26] hover:text-[#10b981] truncate block"
-              >
-                {{ m.name }}
-              </RouterLink>
-              <div class="text-[12px] text-[#687790]">
-                {{ m.type }} · {{ m.check_interval_label }}
+    <div v-else class="space-y-4">
+      <div v-for="grp in groupedMonitors" :key="grp.groupName" class="status-card overflow-hidden">
+        <div class="px-5 py-3 bg-[#f8f9fb] border-b border-[#e5e5e5] flex items-center justify-between">
+          <h2 class="text-[14px] font-bold text-[#131a26]">{{ grp.groupName }}</h2>
+          <span class="text-[12px] text-[#687790]">
+            {{ grp.monitors.length }} server{{ grp.monitors.length > 1 ? 's' : '' }}
+          </span>
+        </div>
+
+        <div class="divide-y divide-[#e5e5e5]">
+          <div
+            v-for="m in grp.monitors"
+            :key="m.id"
+            class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-[#f8f9fb]"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              <span
+                class="w-2.5 h-2.5 rounded-full shrink-0"
+                :class="{
+                  'bg-[#3bd671]': m.status === 'up',
+                  'bg-[#df484a]': m.status === 'down',
+                  'bg-[#9ca3af]': m.status === 'paused',
+                }"
+              />
+              <div class="min-w-0">
+                <RouterLink
+                  :to="`/${m.id}`"
+                  class="font-semibold text-[14px] text-[#131a26] hover:text-[#10b981] truncate block"
+                >
+                  {{ m.name }}
+                </RouterLink>
+                <div class="text-[12px] text-[#687790]">{{ m.check_interval_label }}</div>
               </div>
             </div>
-          </div>
 
-          <div class="flex items-center gap-4 text-[13px]">
-            <span class="text-[#687790]">{{ m.last_response_time_ms }} ms</span>
-            <span class="font-bold text-[#131a26]">{{ m.uptime_90_days }}</span>
-            <span
-              v-if="m.status === 'paused'"
-              class="inline-flex items-center gap-1 text-[12px] text-[#687790]"
-            >
-              <PauseCircle class="w-3.5 h-3.5" /> Paused
-            </span>
+            <div class="flex items-center gap-4 text-[13px]">
+              <span class="text-[#687790]">{{ m.last_response_time_ms }} ms</span>
+              <span class="font-bold text-[#131a26]">{{ m.uptime_90_days }}</span>
+              <span
+                v-if="m.status === 'paused'"
+                class="inline-flex items-center gap-1 text-[12px] text-[#687790]"
+              >
+                <PauseCircle class="w-3.5 h-3.5" /> Paused
+              </span>
+            </div>
           </div>
         </div>
       </div>

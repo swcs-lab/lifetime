@@ -13,7 +13,9 @@ import (
 
 	"gorm.io/gorm"
 
+	"lifetime/server/core/notifier"
 	"lifetime/server/modules/monitors/model"
+	notifModel "lifetime/server/modules/notifications/model"
 )
 
 // Engine runs concurrent uptime probes on a 10-second scheduling tick.
@@ -153,6 +155,7 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 				ReasonFull:  fullReason,
 				StartedAt:   now,
 			}).Error
+			e.dispatchNotifications(ctx, m, "up", fmt.Sprintf("%d", code), shortReason, fullReason, now)
 		} else if m.ConsecutiveFailures > 0 {
 			updates["consecutive_failures"] = 0
 		}
@@ -170,10 +173,35 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 				ReasonFull:  fullReason,
 				StartedAt:   now,
 			}).Error
+			e.dispatchNotifications(ctx, m, "down", fmt.Sprintf("%d", code), shortReason, fullReason, now)
 		}
 	}
 
 	_ = e.db.WithContext(ctx).Model(&model.Monitor{}).Where("id = ?", m.ID).Updates(updates).Error
+}
+
+func (e *Engine) dispatchNotifications(ctx context.Context, m model.Monitor, status, code, shortReason, fullReason string, now time.Time) {
+	var channels []notifModel.NotificationChannel
+	if err := e.db.WithContext(ctx).Where("is_active = ?", true).Find(&channels).Error; err != nil {
+		return
+	}
+	payload := notifier.EventPayload{
+		MonitorName: m.Name,
+		Target:      m.Target,
+		Status:      status,
+		ReasonCode:  code,
+		ReasonShort: shortReason,
+		ReasonFull:  fullReason,
+		Timestamp:   now.Format(time.RFC3339),
+	}
+	for i := range channels {
+		ch := channels[i]
+		go func() {
+			if err := notifier.Dispatch(context.Background(), ch.Type, ch.ConfigJSON, payload); err != nil {
+				log.Printf("notify %s (%s) failed: %v", ch.Name, ch.Type, err)
+			}
+		}()
+	}
 }
 
 func (e *Engine) resolveLatestDownEvent(ctx context.Context, m model.Monitor, now time.Time) {

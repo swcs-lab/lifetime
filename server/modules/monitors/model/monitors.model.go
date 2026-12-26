@@ -2,9 +2,19 @@ package model
 
 import "time"
 
+// ServerGroup groups related servers/monitors together.
+type ServerGroup struct {
+	ID        uint      `gorm:"primaryKey" json:"id"`
+	Name      string    `gorm:"size:100;not null" json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Monitors  []Monitor `gorm:"foreignKey:GroupID" json:"monitors,omitempty"`
+}
+
 // Monitor represents a monitored endpoint or service.
 type Monitor struct {
 	ID                  uint       `gorm:"primaryKey" json:"id"`
+	GroupID             uint       `gorm:"index;not null;default:0" json:"group_id"`
 	Name                string     `gorm:"size:120;not null" json:"name"`
 	Type                string     `gorm:"size:20;not null;default:http" json:"type"` // http, tcp, dns, ping, heartbeat
 	Target              string     `gorm:"size:500;not null" json:"target"`
@@ -77,6 +87,7 @@ type OverallUptime struct {
 // PublicMonitorSummary is one row on the `/` status page.
 type PublicMonitorSummary struct {
 	ID                 uint         `json:"id"`
+	GroupID            uint         `json:"group_id"`
 	Name               string       `json:"name"`
 	Type               string       `json:"type"`
 	Status             string       `json:"status"`
@@ -143,25 +154,24 @@ type PublicEventItem struct {
 
 // PublicMonitorDetail is the payload for `/:id` (GET /api/v1/public/monitors/:id).
 type PublicMonitorDetail struct {
-	Title          string                `json:"title"`
-	Monitor        PublicMonitorSummary  `json:"monitor"`
-	OverallUptime  OverallUptime         `json:"overall_uptime"`
-	ResponseTime   ResponseTimeSummary   `json:"response_time"`
-	Events         []PublicEventItem     `json:"events"`
-	HasMoreEvents  bool                  `json:"has_more_events"`
-	LatestDowntime *LatestDowntime       `json:"latest_downtime,omitempty"`
-	UpdatedAt      string                `json:"updated_at"`
+	Title          string               `json:"title"`
+	Monitor        PublicMonitorSummary `json:"monitor"`
+	OverallUptime  OverallUptime        `json:"overall_uptime"`
+	ResponseTime   ResponseTimeSummary  `json:"response_time"`
+	Events         []PublicEventItem    `json:"events"`
+	HasMoreEvents  bool                 `json:"has_more_events"`
+	LatestDowntime *LatestDowntime      `json:"latest_downtime,omitempty"`
+	UpdatedAt      string               `json:"updated_at"`
 }
 
-// CreateMonitorRequest is the DTO for creating a monitor.
+// GroupRequest is the DTO for creating or updating a server group.
+type GroupRequest struct {
+	Name string `json:"name" validate:"required,min=2,max=100"`
+}
+
+// CreateMonitorRequest is the simplified DTO for creating or updating a server monitor.
 type CreateMonitorRequest struct {
-	Name            string `json:"name" validate:"required,min=2,max=120"`
-	Type            string `json:"type" validate:"required,oneof=http tcp dns ping heartbeat"`
-	Target          string `json:"target" validate:"required,max=500"`
-	IntervalSeconds int    `json:"interval_seconds" validate:"omitempty,min=10,max=86400"`
-	TimeoutMs       int    `json:"timeout_ms" validate:"omitempty,min=500,max=60000"`
-	Retries         int    `gorm:"default:2" json:"retries" validate:"omitempty,min=0,max=10"`
-	ExpectedStatus  int    `json:"expected_status" validate:"omitempty,min=100,max=599"`
-	Keyword         string `json:"keyword" validate:"omitempty,max=255"`
-	GroupName       string `json:"group_name" validate:"omitempty,max=100"`
+	GroupID uint   `json:"group_id" validate:"required,gt=0"`
+	Name    string `json:"name" validate:"required,min=2,max=120"`
+	Target  string `json:"target" validate:"required,url,max=500"`
 }

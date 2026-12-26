@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
 import { ref, watch } from 'vue'
+import { z } from 'zod'
 import type { AdminMonitor, MonitorPayload } from '@/services/admin.service'
 
 interface Props {
   open: boolean
+  groupId: number
+  groupName?: string
   editing?: AdminMonitor | null
   saving?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  groupName: '',
   editing: null,
   saving: false,
 })
@@ -19,15 +23,19 @@ const emit = defineEmits<{
   save: [payload: MonitorPayload]
 }>()
 
+const serverSchema = z.object({
+  name: z.string().trim().min(2, 'Display Name must be at least 2 characters').max(120),
+  target: z
+    .string()
+    .trim()
+    .url('URL must be valid (e.g. https://api.example.com/health)')
+    .refine((val) => val.startsWith('http://') || val.startsWith('https://'), {
+      message: 'URL must start with http:// or https://',
+    }),
+})
+
 const name = ref('')
-const type = ref<MonitorPayload['type']>('http')
 const target = ref('')
-const intervalSeconds = ref(60)
-const timeoutMs = ref(10000)
-const retries = ref(2)
-const expectedStatus = ref(200)
-const keyword = ref('')
-const groupName = ref('Core Services')
 const errorMsg = ref('')
 
 watch(
@@ -37,44 +45,26 @@ watch(
     errorMsg.value = ''
     if (item) {
       name.value = item.name
-      type.value = (item.type as MonitorPayload['type']) || 'http'
       target.value = item.target
-      intervalSeconds.value = item.interval_seconds
-      timeoutMs.value = item.timeout_ms
-      retries.value = item.retries
-      expectedStatus.value = item.expected_status
-      keyword.value = item.keyword ?? ''
-      groupName.value = item.group_name || 'Core Services'
     } else {
       name.value = ''
-      type.value = 'http'
       target.value = ''
-      intervalSeconds.value = 60
-      timeoutMs.value = 10000
-      retries.value = 2
-      expectedStatus.value = 200
-      keyword.value = ''
-      groupName.value = 'Core Services'
     }
   },
   { immediate: true },
 )
 
 function submit() {
-  if (!name.value.trim() || !target.value.trim()) {
-    errorMsg.value = 'Name and Target are required.'
+  errorMsg.value = ''
+  const parsed = serverSchema.safeParse({ name: name.value, target: target.value })
+  if (!parsed.success) {
+    errorMsg.value = parsed.error.issues[0]?.message ?? 'Invalid server input'
     return
   }
   emit('save', {
-    name: name.value.trim(),
-    type: type.value,
-    target: target.value.trim(),
-    interval_seconds: Number(intervalSeconds.value) || 60,
-    timeout_ms: Number(timeoutMs.value) || 10000,
-    retries: Number(retries.value) || 2,
-    expected_status: Number(expectedStatus.value) || 200,
-    keyword: keyword.value.trim() || undefined,
-    group_name: groupName.value.trim() || 'Monitors',
+    group_id: props.editing?.group_id || props.groupId,
+    name: parsed.data.name,
+    target: parsed.data.target,
   })
 }
 </script>
@@ -85,11 +75,14 @@ function submit() {
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
     @click.self="emit('close')"
   >
-    <div class="w-full max-w-lg rounded-xl bg-white border border-[#e5e5e5] shadow-xl overflow-hidden">
+    <div class="w-full max-w-md rounded-xl bg-white border border-[#e5e5e5] shadow-xl overflow-hidden">
       <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
-        <h2 class="text-[17px] font-bold text-[#131a26]">
-          {{ editing ? 'Edit Server Monitor' : 'Add Server Monitor' }}
-        </h2>
+        <div>
+          <h2 class="text-[17px] font-bold text-[#131a26]">
+            {{ editing ? 'Edit Server' : 'Add Server' }}
+          </h2>
+          <p v-if="groupName" class="text-[12px] text-[#687790]">Group: {{ groupName }}</p>
+        </div>
         <button
           type="button"
           class="p-1 rounded-lg text-[#687790] hover:text-[#131a26] cursor-pointer"
@@ -99,94 +92,31 @@ function submit() {
         </button>
       </div>
 
-      <form class="p-5 space-y-4 max-h-[80vh] overflow-y-auto" @submit.prevent="submit">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Display Name</label>
-            <input
-              v-model="name"
-              type="text"
-              placeholder="e.g. Production API"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Probe Type</label>
-            <select
-              v-model="type"
-              class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
-            >
-              <option value="http">HTTP(s)</option>
-              <option value="tcp">TCP Port</option>
-              <option value="dns">DNS Lookup</option>
-              <option value="ping">Ping</option>
-              <option value="heartbeat">Heartbeat / Push</option>
-            </select>
-          </div>
-        </div>
-
+      <form class="p-5 space-y-4" @submit.prevent="submit">
         <div>
-          <label class="block text-[12px] font-medium text-[#131a26] mb-1">
-            Target (URL, Host:Port, or Domain)
+          <label for="server-name" class="block text-[12px] font-medium text-[#131a26] mb-1">
+            Display Name
           </label>
           <input
-            v-model="target"
+            id="server-name"
+            v-model="name"
             type="text"
-            placeholder="https://api.example.com/health"
+            placeholder="e.g. Production API"
             class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
           />
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Interval (sec)</label>
-            <input
-              v-model.number="intervalSeconds"
-              type="number"
-              min="10"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px]"
-            />
-          </div>
-          <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Timeout (ms)</label>
-            <input
-              v-model.number="timeoutMs"
-              type="number"
-              min="500"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px]"
-            />
-          </div>
-          <div class="col-span-2 sm:col-span-1">
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Retries</label>
-            <input
-              v-model.number="retries"
-              type="number"
-              min="0"
-              max="10"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px]"
-            />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Group</label>
-            <input
-              v-model="groupName"
-              type="text"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px]"
-            />
-          </div>
-          <div v-if="type === 'http'">
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Keyword (optional)</label>
-            <input
-              v-model="keyword"
-              type="text"
-              placeholder="e.g. ok"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px]"
-            />
-          </div>
+        <div>
+          <label for="server-url" class="block text-[12px] font-medium text-[#131a26] mb-1">
+            URL
+          </label>
+          <input
+            id="server-url"
+            v-model="target"
+            type="url"
+            placeholder="https://api.example.com/health"
+            class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+          />
         </div>
 
         <div
@@ -209,7 +139,7 @@ function submit() {
             :disabled="saving"
             class="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] disabled:opacity-60 text-white text-[13px] font-medium cursor-pointer"
           >
-            {{ saving ? 'Saving...' : editing ? 'Save Changes' : 'Create Monitor' }}
+            {{ saving ? 'Saving...' : editing ? 'Save Changes' : 'Add Server' }}
           </button>
         </div>
       </form>

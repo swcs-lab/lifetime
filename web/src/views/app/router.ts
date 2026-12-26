@@ -28,6 +28,11 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/app/reports/Reports.vue'),
       },
       {
+        path: 'notifications',
+        name: 'app-notifications',
+        component: () => import('@/views/app/notifications/Notifications.vue'),
+      },
+      {
         path: 'settings',
         name: 'app-settings',
         component: () => import('@/views/app/settings/Settings.vue'),

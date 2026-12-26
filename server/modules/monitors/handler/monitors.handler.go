@@ -156,3 +156,60 @@ func (h *Handler) Delete(c *fiber.Ctx) error {
 	}
 	return response.Success(c, nil, "Monitor deleted")
 }
+
+// ListGroups handles GET /api/v1/groups.
+func (h *Handler) ListGroups(c *fiber.Ctx) error {
+	groups, err := h.svc.ListGroups(c.UserContext())
+	if err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "group_list_failed")
+	}
+	return response.Success(c, groups)
+}
+
+// CreateGroup handles POST /api/v1/groups.
+func (h *Handler) CreateGroup(c *fiber.Ctx) error {
+	var req model.GroupRequest
+	if err := c.BodyParser(&req); err != nil {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid JSON payload", "invalid_json")
+	}
+	if err := h.validate.Struct(req); err != nil {
+		return response.Error(c, fiber.StatusUnprocessableEntity, err.Error(), "validation_error")
+	}
+	grp, err := h.svc.CreateGroup(c.UserContext(), req.Name)
+	if err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "group_create_failed")
+	}
+	return response.Created(c, grp)
+}
+
+// UpdateGroup handles PUT /api/v1/groups/:id.
+func (h *Handler) UpdateGroup(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid group ID", "invalid_id")
+	}
+	var req model.GroupRequest
+	if err := c.BodyParser(&req); err != nil {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid JSON payload", "invalid_json")
+	}
+	if err := h.validate.Struct(req); err != nil {
+		return response.Error(c, fiber.StatusUnprocessableEntity, err.Error(), "validation_error")
+	}
+	grp, err := h.svc.UpdateGroup(c.UserContext(), uint(id), req.Name)
+	if err != nil {
+		return response.Error(c, fiber.StatusNotFound, "Group not found", "not_found")
+	}
+	return response.Success(c, grp, "Group updated")
+}
+
+// DeleteGroup handles DELETE /api/v1/groups/:id.
+func (h *Handler) DeleteGroup(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid group ID", "invalid_id")
+	}
+	if err := h.svc.DeleteGroup(c.UserContext(), uint(id)); err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "group_delete_failed")
+	}
+	return response.Success(c, nil, "Group deleted")
+}

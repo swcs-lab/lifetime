@@ -9,7 +9,7 @@ import (
 	"lifetime/server/modules/monitors/service"
 )
 
-// Routes registers monitor management and public status endpoints under /api/v1.
+// Routes registers monitor, group, and public status endpoints under /api/v1.
 func Routes(v1 fiber.Router, db *gorm.DB, jwtSecret string) {
 	svc := service.New(db)
 	h := handler.New(svc)
@@ -26,4 +26,10 @@ func Routes(v1 fiber.Router, db *gorm.DB, jwtSecret string) {
 	protected.Put("/:id", h.Update)
 	protected.Patch("/:id/toggle", h.TogglePause)
 	protected.Delete("/:id", h.Delete)
+
+	groups := v1.Group("/groups", middlewares.RequireAuth(jwtSecret))
+	groups.Get("/", h.ListGroups)
+	groups.Post("/", h.CreateGroup)
+	groups.Put("/:id", h.UpdateGroup)
+	groups.Delete("/:id", h.DeleteGroup)
 }

@@ -3,14 +3,10 @@ import { http, parseResponse } from '@/services/http'
 
 const MonitorSchema = z.object({
   id: z.number(),
+  group_id: z.number().optional().default(0),
   name: z.string(),
   type: z.string(),
   target: z.string(),
-  interval_seconds: z.number(),
-  timeout_ms: z.number(),
-  retries: z.number(),
-  expected_status: z.number(),
-  keyword: z.string().optional(),
   group_name: z.string(),
   status: z.string(),
   is_active: z.boolean(),
@@ -18,18 +14,36 @@ const MonitorSchema = z.object({
   created_at: z.string(),
 })
 
+const ServerGroupSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  created_at: z.string(),
+  monitors: z.array(MonitorSchema).optional().default([]),
+})
+
+const NotificationChannelSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  type: z.enum(['discord', 'telegram', 'webhook']),
+  config_json: z.string(),
+  is_active: z.boolean(),
+  created_at: z.string(),
+})
+
 export type AdminMonitor = z.infer<typeof MonitorSchema>
+export type ServerGroup = z.infer<typeof ServerGroupSchema>
+export type NotificationChannel = z.infer<typeof NotificationChannelSchema>
 
 export interface MonitorPayload {
+  group_id: number
   name: string
-  type: 'http' | 'tcp' | 'dns' | 'ping' | 'heartbeat'
   target: string
-  interval_seconds: number
-  timeout_ms: number
-  retries: number
-  expected_status: number
-  keyword?: string
-  group_name?: string
+}
+
+export interface NotificationPayload {
+  name: string
+  type: 'discord' | 'telegram' | 'webhook'
+  config: Record<string, string>
 }
 
 function envelope<T extends z.ZodTypeAny>(dataSchema: T) {
@@ -38,6 +52,31 @@ function envelope<T extends z.ZodTypeAny>(dataSchema: T) {
     message: z.string(),
     data: dataSchema,
   })
+}
+
+export async function listServerGroups(): Promise<ServerGroup[]> {
+  const res = await parseResponse(http.get('groups').json(), envelope(z.array(ServerGroupSchema)))
+  return res.data
+}
+
+export async function createServerGroup(name: string): Promise<ServerGroup> {
+  const res = await parseResponse(
+    http.post('groups', { json: { name } }).json(),
+    envelope(ServerGroupSchema),
+  )
+  return res.data
+}
+
+export async function updateServerGroup(id: number, name: string): Promise<ServerGroup> {
+  const res = await parseResponse(
+    http.put(`groups/${id}`, { json: { name } }).json(),
+    envelope(ServerGroupSchema),
+  )
+  return res.data
+}
+
+export async function deleteServerGroup(id: number): Promise<void> {
+  await http.delete(`groups/${id}`).json()
 }
 
 export async function listAdminMonitors(): Promise<AdminMonitor[]> {
@@ -74,6 +113,51 @@ export async function toggleAdminMonitor(id: number): Promise<AdminMonitor> {
 
 export async function deleteAdminMonitor(id: number): Promise<void> {
   await http.delete(`monitors/${id}`).json()
+}
+
+export async function listNotifications(): Promise<NotificationChannel[]> {
+  const res = await parseResponse(
+    http.get('notifications').json(),
+    envelope(z.array(NotificationChannelSchema)),
+  )
+  return res.data
+}
+
+export async function createNotification(
+  payload: NotificationPayload,
+): Promise<NotificationChannel> {
+  const res = await parseResponse(
+    http.post('notifications', { json: payload }).json(),
+    envelope(NotificationChannelSchema),
+  )
+  return res.data
+}
+
+export async function updateNotification(
+  id: number,
+  payload: NotificationPayload,
+): Promise<NotificationChannel> {
+  const res = await parseResponse(
+    http.put(`notifications/${id}`, { json: payload }).json(),
+    envelope(NotificationChannelSchema),
+  )
+  return res.data
+}
+
+export async function toggleNotification(id: number): Promise<NotificationChannel> {
+  const res = await parseResponse(
+    http.patch(`notifications/${id}/toggle`).json(),
+    envelope(NotificationChannelSchema),
+  )
+  return res.data
+}
+
+export async function deleteNotification(id: number): Promise<void> {
+  await http.delete(`notifications/${id}`).json()
+}
+
+export async function testNotification(id: number): Promise<void> {
+  await http.post(`notifications/${id}/test`).json()
 }
 
 export async function updateSiteSettings(siteTitle: string): Promise<void> {

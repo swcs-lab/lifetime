@@ -201,35 +201,23 @@ func (s *Service) GetPublicEventFeed(ctx context.Context, from, to time.Time) (m
 	}, nil
 }
 
-// CreateMonitor creates a new monitor.
+// CreateMonitor creates a new HTTP monitor under the given ServerGroup.
 func (s *Service) CreateMonitor(ctx context.Context, req model.CreateMonitorRequest) (*model.Monitor, error) {
-	interval := req.IntervalSeconds
-	if interval == 0 {
-		interval = 60
-	}
-	timeout := req.TimeoutMs
-	if timeout == 0 {
-		timeout = 10000
-	}
-	expected := req.ExpectedStatus
-	if expected == 0 {
-		expected = 200
-	}
-	group := req.GroupName
-	if group == "" {
-		group = "Monitors"
+	var grp model.ServerGroup
+	if err := s.db.WithContext(ctx).First(&grp, req.GroupID).Error; err != nil {
+		return nil, fmt.Errorf("server group not found")
 	}
 
 	m := &model.Monitor{
+		GroupID:         grp.ID,
 		Name:            req.Name,
-		Type:            req.Type,
+		Type:            "http",
 		Target:          req.Target,
-		IntervalSeconds: interval,
-		TimeoutMs:       timeout,
-		Retries:         req.Retries,
-		ExpectedStatus:  expected,
-		Keyword:         req.Keyword,
-		GroupName:       group,
+		IntervalSeconds: 60,
+		TimeoutMs:       10000,
+		Retries:         2,
+		ExpectedStatus:  200,
+		GroupName:       grp.Name,
 		Status:          "up",
 		IsActive:        true,
 	}
@@ -239,10 +227,54 @@ func (s *Service) CreateMonitor(ctx context.Context, req model.CreateMonitorRequ
 	return m, nil
 }
 
+// ListGroups returns all server groups with their monitors preloaded.
+func (s *Service) ListGroups(ctx context.Context) ([]model.ServerGroup, error) {
+	var groups []model.ServerGroup
+	if err := s.db.WithContext(ctx).Preload("Monitors", func(db *gorm.DB) *gorm.DB {
+		return db.Order("id ASC")
+	}).Order("id ASC").Find(&groups).Error; err != nil {
+		return nil, err
+	}
+	return groups, nil
+}
+
+// CreateGroup creates a new server group.
+func (s *Service) CreateGroup(ctx context.Context, name string) (*model.ServerGroup, error) {
+	grp := &model.ServerGroup{Name: name}
+	if err := s.db.WithContext(ctx).Create(grp).Error; err != nil {
+		return nil, err
+	}
+	return grp, nil
+}
+
+// UpdateGroup renames a server group and syncs GroupName on its monitors.
+func (s *Service) UpdateGroup(ctx context.Context, id uint, name string) (*model.ServerGroup, error) {
+	var grp model.ServerGroup
+	if err := s.db.WithContext(ctx).First(&grp, id).Error; err != nil {
+		return nil, err
+	}
+	grp.Name = name
+	if err := s.db.WithContext(ctx).Save(&grp).Error; err != nil {
+		return nil, err
+	}
+	_ = s.db.WithContext(ctx).Model(&model.Monitor{}).Where("group_id = ?", id).Update("group_name", name).Error
+	return &grp, nil
+}
+
+// DeleteGroup removes a server group and all monitors/checks/events inside it.
+func (s *Service) DeleteGroup(ctx context.Context, id uint) error {
+	var monitors []model.Monitor
+	_ = s.db.WithContext(ctx).Where("group_id = ?", id).Find(&monitors).Error
+	for i := range monitors {
+		_ = s.DeleteMonitor(ctx, monitors[i].ID)
+	}
+	return s.db.WithContext(ctx).Delete(&model.ServerGroup{}, id).Error
+}
+
 // ListMonitors returns all monitors for the admin `/app/servers` table.
 func (s *Service) ListMonitors(ctx context.Context) ([]model.Monitor, error) {
 	var list []model.Monitor
-	if err := s.db.WithContext(ctx).Order("id ASC").Find(&list).Error; err != nil {
+	if err := s.db.WithContext(ctx).Order("group_id ASC, id ASC").Find(&list).Error; err != nil {
 		return nil, err
 	}
 	return list, nil
@@ -254,23 +286,14 @@ func (s *Service) UpdateMonitor(ctx context.Context, id uint, req model.CreateMo
 	if err := s.db.WithContext(ctx).First(&m, id).Error; err != nil {
 		return nil, err
 	}
+	var grp model.ServerGroup
+	if err := s.db.WithContext(ctx).First(&grp, req.GroupID).Error; err != nil {
+		return nil, fmt.Errorf("server group not found")
+	}
+	m.GroupID = grp.ID
+	m.GroupName = grp.Name
 	m.Name = req.Name
-	m.Type = req.Type
 	m.Target = req.Target
-	if req.IntervalSeconds > 0 {
-		m.IntervalSeconds = req.IntervalSeconds
-	}
-	if req.TimeoutMs > 0 {
-		m.TimeoutMs = req.TimeoutMs
-	}
-	m.Retries = req.Retries
-	if req.ExpectedStatus > 0 {
-		m.ExpectedStatus = req.ExpectedStatus
-	}
-	m.Keyword = req.Keyword
-	if req.GroupName != "" {
-		m.GroupName = req.GroupName
-	}
 	if err := s.db.WithContext(ctx).Save(&m).Error; err != nil {
 		return nil, err
 	}
@@ -345,6 +368,7 @@ func (s *Service) buildMonitorSummary(ctx context.Context, m model.Monitor, now 
 
 	return model.PublicMonitorSummary{
 		ID:                 m.ID,
+		GroupID:            m.GroupID,
 		Name:               m.Name,
 		Type:               typeLabel,
 		Status:             m.Status,
