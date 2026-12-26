@@ -52,15 +52,17 @@ function exportCsv() {
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-[22px] font-bold text-[#131a26]">Reports</h1>
-        <p class="text-[13px] text-[#687790]">SLA uptime summary by group and exportable incident logs.</p>
+        <h1 class="text-[22px] font-bold text-[#131a26] dark:text-white">Reports</h1>
+        <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
+          SLA uptime summary by group and exportable incident logs.
+        </p>
       </div>
 
       <div class="flex items-center gap-2">
         <YearSelect v-model="selectedYear" />
         <button
           type="button"
-          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#131a26] hover:bg-[#1f2937] text-white text-[13px] font-medium cursor-pointer"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#131a26] dark:bg-[#1e293b] dark:border dark:border-[#334155] hover:bg-[#1f2937] dark:hover:bg-[#334155] text-white text-[13px] font-medium cursor-pointer"
           @click="exportCsv"
         >
           <Download class="w-4 h-4" />
@@ -71,12 +73,14 @@ function exportCsv() {
 
     <!-- SLA Table -->
     <div class="status-card overflow-x-auto">
-      <div class="px-5 py-4 border-b border-[#e5e5e5]">
-        <h2 class="text-[16px] font-bold text-[#131a26]">90-Day SLA Summary</h2>
+      <div class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044]">
+        <h2 class="text-[16px] font-bold text-[#131a26] dark:text-white">90-Day SLA Summary</h2>
       </div>
       <table class="w-full text-left border-collapse text-[13px]">
         <thead>
-          <tr class="border-b border-[#e5e5e5] text-[#687790] text-[12px] uppercase">
+          <tr
+            class="border-b border-[#e5e5e5] dark:border-[#243044] text-[#687790] dark:text-[#94a3b8] text-[12px] uppercase"
+          >
             <th class="py-3 px-4 font-medium">Group</th>
             <th class="py-3 px-4 font-medium">Server</th>
             <th class="py-3 px-4 font-medium">Status</th>
@@ -84,10 +88,14 @@ function exportCsv() {
             <th class="py-3 px-4 font-medium">Latency</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#e5e5e5]">
-          <tr v-for="m in overview?.monitors" :key="m.id" class="hover:bg-[#f8f9fb]">
-            <td class="py-3 px-4 text-[#687790]">{{ m.group_name }}</td>
-            <td class="py-3 px-4 font-semibold text-[#131a26]">{{ m.name }}</td>
+        <tbody class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
+          <tr
+            v-for="m in overview?.monitors"
+            :key="m.id"
+            class="hover:bg-[#f8f9fb] dark:hover:bg-[#1e293b]/50"
+          >
+            <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ m.group_name }}</td>
+            <td class="py-3 px-4 font-semibold text-[#131a26] dark:text-white">{{ m.name }}</td>
             <td class="py-3 px-4">
               <span
                 class="px-2 py-0.5 rounded text-[11px] font-bold uppercase"
@@ -95,18 +103,24 @@ function exportCsv() {
                   m.status === 'down'
                     ? 'bg-[#df484a]/10 text-[#df484a]'
                     : m.status === 'paused'
-                      ? 'bg-[#f1f4f8] text-[#687790]'
+                      ? 'bg-[#f1f4f8] dark:bg-[#1e293b] text-[#687790] dark:text-[#94a3b8]'
                       : 'bg-[#3bd671]/15 text-[#26b859]'
                 "
               >
                 {{ m.status }}
               </span>
             </td>
-            <td class="py-3 px-4 font-bold text-[#131a26]">{{ m.uptime_90_days }}</td>
-            <td class="py-3 px-4 text-[#687790]">{{ m.last_response_time_ms }} ms</td>
+            <td class="py-3 px-4 font-bold text-[#131a26] dark:text-white">
+              {{ m.uptime_90_days }}
+            </td>
+            <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">
+              {{ m.last_response_time_ms }} ms
+            </td>
           </tr>
           <tr v-if="!overview || overview.monitors.length === 0">
-            <td colspan="5" class="py-8 text-center text-[#687790]">No servers configured yet.</td>
+            <td colspan="5" class="py-8 text-center text-[#687790] dark:text-[#94a3b8]">
+              No servers configured yet.
+            </td>
           </tr>
         </tbody>
       </table>
@@ -114,18 +128,22 @@ function exportCsv() {
 
     <!-- Incident Log -->
     <div class="status-card overflow-x-auto">
-      <div class="px-5 py-4 border-b border-[#e5e5e5] flex flex-wrap items-center justify-between gap-3">
-        <h2 class="text-[16px] font-bold text-[#131a26]">Incident & Event History</h2>
+      <div
+        class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044] flex flex-wrap items-center justify-between gap-3"
+      >
+        <h2 class="text-[16px] font-bold text-[#131a26] dark:text-white">
+          Incident & Event History
+        </h2>
         <div class="flex items-center gap-1.5 text-[12px]">
           <button
             v-for="opt in (['all', 'down', 'up'] as const)"
             :key="opt"
             type="button"
-            class="px-2.5 py-1 rounded-md capitalize cursor-pointer border"
+            class="px-2.5 py-1 rounded-md capitalize cursor-pointer border transition-colors"
             :class="
               statusFilter === opt
-                ? 'bg-[#131a26] text-white border-[#131a26]'
-                : 'bg-white text-[#687790] border-[#e5e5e5]'
+                ? 'bg-[#131a26] dark:bg-[#10b981] text-white border-[#131a26] dark:border-[#10b981]'
+                : 'bg-white dark:bg-[#0b0f17] text-[#687790] dark:text-[#94a3b8] border-[#e5e5e5] dark:border-[#243044] hover:text-[#131a26] dark:hover:text-white'
             "
             @click="statusFilter = opt"
           >
@@ -134,10 +152,14 @@ function exportCsv() {
         </div>
       </div>
 
-      <div v-if="isPending" class="p-6 text-center text-[#687790] text-[13px]">Loading events...</div>
+      <div v-if="isPending" class="p-6 text-center text-[#687790] dark:text-[#94a3b8] text-[13px]">
+        Loading events...
+      </div>
       <table v-else class="w-full text-left border-collapse text-[13px]">
         <thead>
-          <tr class="border-b border-[#e5e5e5] text-[#687790] text-[12px] uppercase">
+          <tr
+            class="border-b border-[#e5e5e5] dark:border-[#243044] text-[#687790] dark:text-[#94a3b8] text-[12px] uppercase"
+          >
             <th class="py-3 px-4 font-medium">Event</th>
             <th class="py-3 px-4 font-medium">Server</th>
             <th class="py-3 px-4 font-medium">Date</th>
@@ -145,8 +167,12 @@ function exportCsv() {
             <th class="py-3 px-4 font-medium">Duration</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#e5e5e5]">
-          <tr v-for="ev in filteredEvents" :key="ev.id" class="hover:bg-[#f8f9fb]">
+        <tbody class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
+          <tr
+            v-for="ev in filteredEvents"
+            :key="ev.id"
+            class="hover:bg-[#f8f9fb] dark:hover:bg-[#1e293b]/50"
+          >
             <td class="py-3 px-4">
               <span
                 class="px-2 py-0.5 rounded text-[11px] font-bold uppercase"
@@ -159,13 +185,19 @@ function exportCsv() {
                 {{ ev.label }}
               </span>
             </td>
-            <td class="py-3 px-4 font-medium text-[#131a26]">{{ ev.monitor_name }}</td>
-            <td class="py-3 px-4 text-[#687790]">{{ ev.date }}</td>
-            <td class="py-3 px-4 text-[#131a26]">{{ ev.reason_code }} {{ ev.reason_short }}</td>
-            <td class="py-3 px-4 text-[#687790]">{{ ev.duration }}</td>
+            <td class="py-3 px-4 font-medium text-[#131a26] dark:text-white">
+              {{ ev.monitor_name }}
+            </td>
+            <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ ev.date }}</td>
+            <td class="py-3 px-4 text-[#131a26] dark:text-white">
+              {{ ev.reason_code }} {{ ev.reason_short }}
+            </td>
+            <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ ev.duration }}</td>
           </tr>
           <tr v-if="filteredEvents.length === 0">
-            <td colspan="5" class="py-8 text-center text-[#687790]">No matching events found.</td>
+            <td colspan="5" class="py-8 text-center text-[#687790] dark:text-[#94a3b8]">
+              No matching events found.
+            </td>
           </tr>
         </tbody>
       </table>

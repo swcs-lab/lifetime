@@ -80,8 +80,8 @@ async function confirmDelete() {
   <div class="space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 class="text-[22px] font-bold text-[#131a26]">Notifications</h1>
-        <p class="text-[13px] text-[#687790]">
+        <h1 class="text-[22px] font-bold text-[#131a26] dark:text-white">Notifications</h1>
+        <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
           Integrate Discord bots, Telegram bots, and custom webhooks for instant incident alerts.
         </p>
       </div>
@@ -98,7 +98,7 @@ async function confirmDelete() {
 
     <div
       v-if="feedbackMsg"
-      class="rounded-lg bg-[#3bd671]/15 border border-[#3bd671]/30 px-4 py-2.5 text-[13px] text-[#059669]"
+      class="rounded-lg bg-[#3bd671]/15 border border-[#3bd671]/30 px-4 py-2.5 text-[13px] text-[#059669] dark:text-[#34d399]"
     >
       {{ feedbackMsg }}
     </div>
@@ -110,35 +110,43 @@ async function confirmDelete() {
     </div>
 
     <div class="status-card overflow-x-auto">
-      <div v-if="isPending" class="p-8 text-center text-[#687790] text-[14px]">
+      <div v-if="isPending" class="p-8 text-center text-[#687790] dark:text-[#94a3b8] text-[14px]">
         Loading channels...
       </div>
 
       <div
         v-else-if="!channels || channels.length === 0"
-        class="p-8 text-center text-[#687790] text-[14px]"
+        class="p-8 text-center text-[#687790] dark:text-[#94a3b8] text-[14px]"
       >
         No notification channels configured yet. Add Discord, Telegram, or Webhook to receive alerts.
       </div>
 
       <table v-else class="w-full text-left border-collapse text-[13px]">
         <thead>
-          <tr class="border-b border-[#e5e5e5] text-[#687790] text-[12px] uppercase">
+          <tr
+            class="border-b border-[#e5e5e5] dark:border-[#243044] text-[#687790] dark:text-[#94a3b8] text-[12px] uppercase"
+          >
             <th class="py-3 px-4 font-medium">Name</th>
             <th class="py-3 px-4 font-medium">Provider</th>
             <th class="py-3 px-4 font-medium">Status</th>
             <th class="py-3 px-4 font-medium text-right">Actions</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-[#e5e5e5]">
-          <tr v-for="ch in channels" :key="ch.id" class="hover:bg-[#f8f9fb]">
-            <td class="py-3 px-4 font-semibold text-[#131a26]">
+        <tbody class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
+          <tr
+            v-for="ch in channels"
+            :key="ch.id"
+            class="hover:bg-[#f8f9fb] dark:hover:bg-[#1e293b]/50"
+          >
+            <td class="py-3 px-4 font-semibold text-[#131a26] dark:text-white">
               <div class="flex items-center gap-2">
                 <Bell class="w-4 h-4 text-[#10b981]" />
                 <span>{{ ch.name }}</span>
               </div>
             </td>
-            <td class="py-3 px-4 uppercase text-[11px] font-bold text-[#687790]">{{ ch.type }}</td>
+            <td class="py-3 px-4 uppercase text-[11px] font-bold text-[#687790] dark:text-[#94a3b8]">
+              {{ ch.type }}
+            </td>
             <td class="py-3 px-4">
               <button
                 type="button"
@@ -146,7 +154,7 @@ async function confirmDelete() {
                 :class="
                   ch.is_active
                     ? 'bg-[#3bd671]/15 text-[#26b859]'
-                    : 'bg-[#f1f4f8] text-[#687790]'
+                    : 'bg-[#f1f4f8] dark:bg-[#1e293b] text-[#687790] dark:text-[#94a3b8]'
                 "
                 @click="handleToggle(ch)"
               >
@@ -158,7 +166,7 @@ async function confirmDelete() {
                 <button
                   type="button"
                   title="Send Test Alert"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f1f4f8] hover:bg-[#e5e5e5] text-[#131a26] text-[12px] font-medium cursor-pointer"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f1f4f8] dark:bg-[#1e293b] hover:bg-[#e5e5e5] dark:hover:bg-[#334155] text-[#131a26] dark:text-white text-[12px] font-medium cursor-pointer"
                   @click="handleTest(ch)"
                 >
                   <Send class="w-3.5 h-3.5" />
@@ -167,7 +175,7 @@ async function confirmDelete() {
                 <button
                   type="button"
                   title="Edit"
-                  class="p-1.5 rounded-lg text-[#687790] hover:text-[#131a26] hover:bg-[#f1f4f8] cursor-pointer"
+                  class="p-1.5 rounded-lg text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] cursor-pointer"
                   @click="openEdit(ch)"
                 >
                   <Pencil class="w-4 h-4" />
@@ -205,13 +213,13 @@ async function confirmDelete() {
         <h3 class="text-[16px] font-bold text-[#131a26] dark:text-white">
           Delete Notification Channel?
         </h3>
-        <p class="mt-1.5 text-[13px] text-[#687790]">
-          Remove <strong class="text-[#131a26]">{{ deletingTarget.name }}</strong>?
+        <p class="mt-1.5 text-[13px] text-[#687790] dark:text-[#94a3b8]">
+          Remove <strong class="text-[#131a26] dark:text-white">{{ deletingTarget.name }}</strong>?
         </p>
         <div class="mt-4 flex justify-end gap-2">
           <button
             type="button"
-            class="px-3.5 py-2 rounded-lg border border-[#e5e5e5] text-[13px] text-[#687790] cursor-pointer"
+            class="px-3.5 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] text-[13px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
             @click="deletingTarget = null"
           >
             Cancel

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'AuthLoginPage' })
-import { Eye, EyeOff, KeyRound, Lock, Moon, ShieldCheck, Sun } from 'lucide-vue-next'
-import { onMounted, ref } from 'vue'
+import { Eye, EyeOff, KeyRound, Lock, Moon, ShieldCheck, Smartphone, Sun } from 'lucide-vue-next'
+import { nextTick, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { z } from 'zod'
 import logoSvg from '@/assets/logo.svg'
@@ -15,9 +15,15 @@ const themeStore = useThemeStore()
 const password = ref('')
 const showPassword = ref(false)
 
+const pendingTotpToken = ref('')
+const totpCode = ref('')
+const totpInput = ref<HTMLInputElement | null>(null)
+
 const newPassword = ref('')
 const confirmPassword = ref('')
 const showNewPassword = ref(false)
+const showConfirmPassword = ref(false)
+const newPasswordInput = ref<HTMLInputElement | null>(null)
 
 const errorMsg = ref('')
 const loading = ref(false)
@@ -31,11 +37,27 @@ const changeSchema = z
     message: 'New password and confirm password do not match',
   })
 
+async function focusNewPassword() {
+  await nextTick()
+  newPasswordInput.value?.focus()
+}
+
+watch(
+  () => authStore.isAuthenticated && authStore.mustChangePassword,
+  (isChangeStep) => {
+    if (isChangeStep) {
+      void focusNewPassword()
+    }
+  },
+)
+
 onMounted(async () => {
   if (authStore.isAuthenticated) {
     const ok = await authStore.checkSession()
     if (ok && !authStore.mustChangePassword) {
       await router.replace('/app/dashboard')
+    } else if (ok && authStore.mustChangePassword) {
+      await focusNewPassword()
     }
   }
 })
@@ -49,14 +71,52 @@ async function handleLogin() {
   loading.value = true
   try {
     const res = await authStore.login(password.value)
-    if (!res.must_change_password) {
-      await router.push('/app/dashboard')
+    if (res.requires_totp && res.totp_token) {
+      pendingTotpToken.value = res.totp_token
+      totpCode.value = ''
+      await nextTick()
+      totpInput.value?.focus()
+      return
     }
+    if (res.must_change_password) {
+      await focusNewPassword()
+      return
+    }
+    await router.push('/app/dashboard')
   } catch {
     errorMsg.value = 'Incorrect password. Please try again.'
   } finally {
     loading.value = false
   }
+}
+
+async function handleVerifyTotp() {
+  errorMsg.value = ''
+  const code = totpCode.value.trim()
+  if (code.length !== 6) {
+    errorMsg.value = 'Please enter the 6-digit authenticator code'
+    return
+  }
+  loading.value = true
+  try {
+    const res = await authStore.verifyTotp(pendingTotpToken.value, code)
+    pendingTotpToken.value = ''
+    if (res.must_change_password) {
+      await focusNewPassword()
+      return
+    }
+    await router.push('/app/dashboard')
+  } catch {
+    errorMsg.value = 'Invalid or expired 6-digit code. Please try again.'
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetToPasswordStep() {
+  pendingTotpToken.value = ''
+  totpCode.value = ''
+  errorMsg.value = ''
 }
 
 async function handleChangePassword() {
@@ -116,8 +176,66 @@ async function handleChangePassword() {
 
       <!-- Card -->
       <div class="status-card p-6 sm:p-8">
+        <!-- Step 1B: TOTP 2FA Verification -->
+        <template v-if="pendingTotpToken && !authStore.isAuthenticated">
+          <div class="flex items-center gap-2 mb-1">
+            <Smartphone class="w-4 h-4 text-[#10b981]" />
+            <h1 class="text-[18px] font-bold text-[#131a26] dark:text-white">
+              Two-Factor Verification
+            </h1>
+          </div>
+          <p class="text-[13px] text-[#687790] dark:text-[#94a3b8] mb-5">
+            Enter the 6-digit code from your authenticator app to complete sign in.
+          </p>
+
+          <form class="space-y-4" @submit.prevent="handleVerifyTotp">
+            <div>
+              <label
+                for="login-totp"
+                class="block text-[13px] font-medium text-[#131a26] dark:text-white mb-1.5"
+              >
+                Authenticator Code <span class="text-[#df484a]">*</span>
+              </label>
+              <input
+                id="login-totp"
+                ref="totpInput"
+                v-model="totpCode"
+                type="text"
+                inputmode="numeric"
+                maxlength="6"
+                autocomplete="one-time-code"
+                placeholder="000000"
+                class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2.5 text-center tracking-[0.35em] font-mono text-[18px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
+              />
+            </div>
+
+            <div
+              v-if="errorMsg"
+              class="rounded-lg bg-[#df484a]/10 border border-[#df484a]/20 px-3 py-2 text-[13px] text-[#df484a]"
+            >
+              {{ errorMsg }}
+            </div>
+
+            <button
+              type="submit"
+              :disabled="loading"
+              class="w-full rounded-lg bg-[#10b981] hover:bg-[#059669] disabled:opacity-60 text-white font-medium py-2.5 text-[14px] transition-colors cursor-pointer"
+            >
+              {{ loading ? 'Verifying...' : 'Verify & Sign In' }}
+            </button>
+
+            <button
+              type="button"
+              class="w-full text-center text-[12px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
+              @click="resetToPasswordStep"
+            >
+              ← Use a different password
+            </button>
+          </form>
+        </template>
+
         <!-- Step 1: Password-only Login -->
-        <template v-if="!authStore.isAuthenticated || !authStore.mustChangePassword">
+        <template v-else-if="!authStore.isAuthenticated || !authStore.mustChangePassword">
           <div class="flex items-center gap-2 mb-1">
             <Lock class="w-4 h-4 text-[#10b981]" />
             <h1 class="text-[18px] font-bold text-[#131a26] dark:text-white">Admin Sign In</h1>
@@ -145,6 +263,7 @@ async function handleChangePassword() {
                 />
                 <button
                   type="button"
+                  tabindex="-1"
                   class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
                   @click="showPassword = !showPassword"
                 >
@@ -194,6 +313,7 @@ async function handleChangePassword() {
               <div class="relative">
                 <input
                   id="new-password"
+                  ref="newPasswordInput"
                   v-model="newPassword"
                   :type="showNewPassword ? 'text' : 'password'"
                   autocomplete="new-password"
@@ -202,6 +322,7 @@ async function handleChangePassword() {
                 />
                 <button
                   type="button"
+                  tabindex="-1"
                   class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
                   @click="showNewPassword = !showNewPassword"
                 >
@@ -218,14 +339,25 @@ async function handleChangePassword() {
               >
                 Confirm Password
               </label>
-              <input
-                id="confirm-password"
-                v-model="confirmPassword"
-                :type="showNewPassword ? 'text' : 'password'"
-                autocomplete="new-password"
-                placeholder="Re-enter new password"
-                class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2.5 text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
-              />
+              <div class="relative">
+                <input
+                  id="confirm-password"
+                  v-model="confirmPassword"
+                  :type="showConfirmPassword ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  placeholder="Re-enter new password"
+                  class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
+                  @click="showConfirmPassword = !showConfirmPassword"
+                >
+                  <EyeOff v-if="showConfirmPassword" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             <div

@@ -18,7 +18,7 @@ func RequireAuth(jwtSecret string) fiber.Handler {
 		}
 		tokenStr := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 		claims, err := security.ParseJWT(jwtSecret, tokenStr)
-		if err != nil {
+		if err != nil || claims.Role != "admin" {
 			return response.Error(c, fiber.StatusUnauthorized, "Invalid or expired token", "unauthorized")
 		}
 		c.Locals("role", claims.Role)

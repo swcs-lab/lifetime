@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { changeAdminPassword, fetchAuthMe, loginWithPassword } from '@/services/auth.service'
+import {
+  changeAdminPassword,
+  fetchAuthMe,
+  loginWithPassword,
+  verifyLoginTOTP,
+} from '@/services/auth.service'
 
 const TOKEN_KEY = 'lifetime_token'
 
@@ -13,13 +18,30 @@ export const useAuthStore = defineStore('auth', () => {
 
   const isAuthenticated = computed(() => Boolean(token.value))
 
-  async function login(password: string) {
-    const res = await loginWithPassword(password)
-    token.value = res.token
-    mustChangePassword.value = res.must_change_password
+  function applySession(newToken: string, mustChange: boolean) {
+    token.value = newToken
+    mustChangePassword.value = mustChange
     verified.value = true
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(TOKEN_KEY, res.token)
+      localStorage.setItem(TOKEN_KEY, newToken)
+    }
+  }
+
+  async function login(password: string) {
+    const res = await loginWithPassword(password)
+    if (res.requires_totp) {
+      return res
+    }
+    if (res.token) {
+      applySession(res.token, res.must_change_password)
+    }
+    return res
+  }
+
+  async function verifyTotp(totpToken: string, code: string) {
+    const res = await verifyLoginTOTP(totpToken, code)
+    if (res.token) {
+      applySession(res.token, res.must_change_password)
     }
     return res
   }
@@ -58,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
     verified,
     isAuthenticated,
     login,
+    verifyTotp,
     updatePassword,
     checkSession,
     logout,

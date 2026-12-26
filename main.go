@@ -16,6 +16,7 @@ import (
 	"lifetime/server/config"
 	"lifetime/server/core/archive"
 	"lifetime/server/core/monitor"
+	authService "lifetime/server/modules/auth/service"
 	"lifetime/server/router"
 )
 
@@ -31,6 +32,19 @@ func main() {
 	db, err := config.NewDatabase(cfg.DBPath)
 	if err != nil {
 		log.Fatalf("failed to initialize database: %v", err)
+	}
+
+	if len(os.Args) >= 3 && os.Args[1] == "reset" && os.Args[2] == "totp" {
+		svc := authService.New(db, cfg.JWTSecret)
+		if err := svc.DisableTOTP(context.Background()); err != nil {
+			log.Fatalf("failed to reset TOTP: %v", err)
+		}
+		db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
+		if sqlDB, dbErr := db.DB(); dbErr == nil {
+			_ = sqlDB.Close()
+		}
+		fmt.Println("TOTP two-factor authentication has been disabled.")
+		return
 	}
 
 	storageDir := filepath.Dir(cfg.DBPath)

@@ -122,7 +122,7 @@ function submit() {
         </h2>
         <button
           type="button"
-          class="p-1 rounded-lg text-[#687790] hover:text-[#131a26] cursor-pointer"
+          class="p-1 rounded-lg text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
           @click="emit('close')"
         >
           <X class="w-5 h-5" />
@@ -131,18 +131,20 @@ function submit() {
 
       <form class="p-5 space-y-4" @submit.prevent="submit">
         <div>
-          <label class="block text-[12px] font-medium text-[#131a26] mb-1">Channel Name</label>
+          <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
+            Channel Name <span class="text-[#df484a]">*</span>
+          </label>
           <input
             v-model="name"
             type="text"
             placeholder="e.g. Ops Discord Alerts"
-            class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+            class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
           />
         </div>
 
         <div>
           <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
-            Provider
+            Provider <span class="text-[#df484a]">*</span>
           </label>
           <div class="relative">
             <select
@@ -160,57 +162,63 @@ function submit() {
         </div>
 
         <div v-if="type === 'discord'">
-          <label class="block text-[12px] font-medium text-[#131a26] mb-1">
-            Discord Webhook URL
+          <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
+            Discord Webhook URL <span class="text-[#df484a]">*</span>
           </label>
           <input
             v-model="webhookUrl"
             type="url"
             placeholder="https://discord.com/api/webhooks/..."
-            class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+            class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
           />
         </div>
 
         <template v-else-if="type === 'telegram'">
           <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Bot Token</label>
+            <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
+              Bot Token <span class="text-[#df484a]">*</span>
+            </label>
             <input
               v-model="botToken"
               type="text"
               placeholder="123456:ABC-DEF..."
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+              class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
             />
           </div>
           <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Chat ID</label>
+            <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
+              Chat ID <span class="text-[#df484a]">*</span>
+            </label>
             <input
               v-model="chatId"
               type="text"
               placeholder="-1001234567890"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+              class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
             />
           </div>
         </template>
 
         <template v-else>
           <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">Webhook URL</label>
+            <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
+              Webhook URL <span class="text-[#df484a]">*</span>
+            </label>
             <input
               v-model="customUrl"
               type="url"
               placeholder="https://hooks.example.com/lifetime"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+              class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
             />
           </div>
           <div>
-            <label class="block text-[12px] font-medium text-[#131a26] mb-1">
+            <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
               Signing Secret (optional)
             </label>
             <input
               v-model="customSecret"
               type="text"
               placeholder="Sent in X-Lifetime-Secret header"
-              class="w-full rounded-lg border border-[#e5e5e5] px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
+              class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
             />
           </div>
         </template>
@@ -222,10 +230,12 @@ function submit() {
           {{ errorMsg }}
         </div>
 
-        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#e5e5e5]">
+        <div
+          class="flex items-center justify-end gap-2 pt-2 border-t border-[#e5e5e5] dark:border-[#243044]"
+        >
           <button
             type="button"
-            class="px-4 py-2 rounded-lg border border-[#e5e5e5] text-[13px] font-medium text-[#687790] hover:text-[#131a26] cursor-pointer"
+            class="px-4 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] text-[13px] font-medium text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
             @click="emit('close')"
           >
             Cancel

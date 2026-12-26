@@ -107,7 +107,7 @@ const formattedUpdated = computed(() => {
       subtitle="Service status"
       :last-updated="formattedUpdated"
       :countdown="statusStore.countdown"
-      :show-countdown="true"
+      :show-countdown="Boolean(overview && overview.total_count > 0)"
     />
 
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">

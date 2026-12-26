@@ -30,13 +30,18 @@ func VerifyPassword(hash, password string) bool {
 
 // GenerateJWT creates a signed HS256 JWT valid for 24 hours.
 func GenerateJWT(secret string) (string, error) {
+	return GenerateScopedJWT(secret, "admin", 24*time.Hour)
+}
+
+// GenerateScopedJWT creates a signed HS256 JWT for the given role and lifetime.
+func GenerateScopedJWT(secret, role string, ttl time.Duration) (string, error) {
 	now := time.Now().UTC()
 	claims := Claims{
-		Role: "admin",
+		Role: role,
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   "admin",
+			Subject:   role,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(24 * time.Hour)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)

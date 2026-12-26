@@ -90,3 +90,16 @@ Table monitor_events {
   started_at datetime [not null]
   resolved_at datetime
 }
+
+TableGroup database_db {
+  server_groups
+  monitors
+  announcements
+  notification_channels
+  settings
+}
+
+TableGroup yearly_records_db {
+  monitor_checks
+  monitor_events
+}
