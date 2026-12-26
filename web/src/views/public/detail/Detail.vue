@@ -76,7 +76,7 @@ const formattedUpdated = computed(() => {
     <AudioSplash />
 
     <StatusHeader
-      :title="detail?.title ?? 'Lifetime Status'"
+      :title="detail?.title ?? 'Lifetime'"
       subtitle="Service status"
       :last-updated="formattedUpdated"
       :countdown="statusStore.countdown"

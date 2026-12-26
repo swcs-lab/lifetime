@@ -11,7 +11,7 @@ import { useAuthStore } from '@/stores/authStore'
 
 const authStore = useAuthStore()
 
-const siteTitle = ref('Lifetime Status')
+const siteTitle = ref('Lifetime')
 const siteMsg = ref('')
 
 const newPassword = ref('')
@@ -129,7 +129,7 @@ async function confirmEnableTotp() {
 
 async function saveTitle() {
   siteMsg.value = ''
-  await updateSiteSettings(siteTitle.value.trim() || 'Lifetime Status')
+  await updateSiteSettings(siteTitle.value.trim() || 'Lifetime')
   siteMsg.value = 'Status page title saved.'
 }
 

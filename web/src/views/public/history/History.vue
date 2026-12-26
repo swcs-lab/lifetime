@@ -39,7 +39,7 @@ const { data: feed, isPending } = useQuery({
 <template>
   <div class="min-h-screen flex flex-col">
     <AudioSplash />
-    <StatusHeader title="Lifetime Status" subtitle="Updates history view" />
+    <StatusHeader title="Lifetime" subtitle="Updates history view" />
 
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
       <div class="mb-4">

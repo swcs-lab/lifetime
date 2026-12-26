@@ -27,7 +27,7 @@ func New(svc *service.Service) *Handler {
 // GetPublic returns non-sensitive site settings.
 func (h *Handler) GetPublic(c *fiber.Ctx) error {
 	return response.Success(c, fiber.Map{
-		"site_title": h.svc.Get(c.UserContext(), "site_title", "Lifetime Status"),
+		"site_title": h.svc.Get(c.UserContext(), "site_title", "Lifetime"),
 		"version":    version.AppVersion,
 	})
 }

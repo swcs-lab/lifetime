@@ -102,7 +102,7 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 	settingsSvc := settingsService.New(db)
 
 	renderSPA := func(c *fiber.Ctx) error {
-		siteTitle := settingsSvc.Get(c.UserContext(), "site_title", "Lifetime Status")
+		siteTitle := settingsSvc.Get(c.UserContext(), "site_title", "Lifetime")
 		data := htmlTemplateData{
 			Lang:         "en",
 			Dir:          "ltr",

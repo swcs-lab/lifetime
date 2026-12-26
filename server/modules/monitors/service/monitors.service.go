@@ -401,7 +401,7 @@ func (s *Service) getSiteTitle(ctx context.Context) string {
 	var title string
 	_ = s.db.WithContext(ctx).Table("settings").Select("value").Where("key = ?", "site_title").Scan(&title).Error
 	if title == "" {
-		return "Lifetime Status"
+		return "Lifetime"
 	}
 	return title
 }

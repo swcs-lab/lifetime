@@ -22,7 +22,7 @@ func Migrate(db *gorm.DB) error {
 		defaults := []model.Setting{
 			{Key: "admin_password_hash", Value: hash},
 			{Key: "must_change_password", Value: "true"},
-			{Key: "site_title", Value: "Lifetime Status"},
+			{Key: "site_title", Value: "Lifetime"},
 		}
 		for i := range defaults {
 			if err := db.FirstOrCreate(&defaults[i], model.Setting{Key: defaults[i].Key}).Error; err != nil {
@@ -30,5 +30,8 @@ func Migrate(db *gorm.DB) error {
 			}
 		}
 	}
+	_ = db.Model(&model.Setting{}).
+		Where("key = ? AND value = ?", "site_title", "Lifetime Status").
+		Update("value", "Lifetime").Error
 	return nil
 }

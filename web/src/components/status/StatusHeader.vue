@@ -16,7 +16,7 @@ interface Props {
 }
 
 withDefaults(defineProps<Props>(), {
-  title: 'Lifetime Status',
+  title: 'Lifetime',
   subtitle: '',
   lastUpdated: '',
   countdown: 10,

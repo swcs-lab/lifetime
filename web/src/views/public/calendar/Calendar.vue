@@ -108,7 +108,7 @@ function cellColor(ratio?: DailyRatio): string {
 <template>
   <div class="min-h-screen flex flex-col">
     <AudioSplash />
-    <StatusHeader title="Lifetime Status" subtitle="Calendar View" />
+    <StatusHeader title="Lifetime" subtitle="Calendar View" />
 
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
       <div class="mb-4">

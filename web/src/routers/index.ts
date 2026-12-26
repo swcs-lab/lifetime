@@ -33,10 +33,10 @@ async function resolveSiteTitle(): Promise<string> {
         data: z.object({ site_title: z.string() }),
       }),
     )
-    cachedSiteTitle = res.data.site_title || 'Lifetime Status'
+    cachedSiteTitle = res.data.site_title || 'Lifetime'
     return cachedSiteTitle
   } catch {
-    return 'Lifetime Status'
+    return 'Lifetime'
   }
 }
 
