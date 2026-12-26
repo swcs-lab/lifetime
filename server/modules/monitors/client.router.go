@@ -40,9 +40,9 @@ type integrationMonitorDTO struct {
 }
 
 type integrationGroupDTO struct {
-	ID       string                  `json:"id"`
-	Name     string                  `json:"name"`
-	Monitors []integrationMonitorDTO `json:"monitors,omitempty"`
+	ID      string                  `json:"id"`
+	Name    string                  `json:"name"`
+	Servers []integrationMonitorDTO `json:"servers,omitempty"`
 }
 
 type clientReportRequest struct {
@@ -265,7 +265,7 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 	})
 
 	integrationGroup := v1.Group("/integration", authMW)
-	integrationGroup.Get("/monitors", func(c *fiber.Ctx) error {
+	integrationGroup.Get("", func(c *fiber.Ctx) error {
 		var groups []model.ServerGroup
 		if err := db.WithContext(c.UserContext()).Preload("Monitors", func(tx *gorm.DB) *gorm.DB {
 			return tx.Order("created_at ASC")
@@ -281,7 +281,7 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 				Name: groups[i].Name,
 			}
 			if len(groups[i].Monitors) > 0 {
-				gDTO.Monitors = make([]integrationMonitorDTO, 0, len(groups[i].Monitors))
+				gDTO.Servers = make([]integrationMonitorDTO, 0, len(groups[i].Monitors))
 				for j := range groups[i].Monitors {
 					m := groups[i].Monitors[j]
 					totalCount++
@@ -293,7 +293,7 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 					default:
 						upCount++
 					}
-					gDTO.Monitors = append(gDTO.Monitors, integrationMonitorDTO{
+					gDTO.Servers = append(gDTO.Servers, integrationMonitorDTO{
 						ID:                  m.ID,
 						Name:                m.Name,
 						Target:              m.Target,
