@@ -286,14 +286,16 @@ function handleLogout() {
           <span>Settings</span>
         </RouterLink>
 
-        <RouterLink
-          to="/"
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
           class="flex items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] transition-colors"
           @click="mobileOpen = false"
         >
           <ExternalLink class="w-4 h-4 shrink-0" />
           <span>Public Status Page</span>
-        </RouterLink>
+        </a>
 
         <button
           type="button"
