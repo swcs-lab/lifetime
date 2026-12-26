@@ -5,6 +5,9 @@ REPO="swcs-lab/lifetime"
 GITHUB_API="https://api.github.com/repos/${REPO}/releases/latest"
 BINARY_NAME="lifetime"
 LAUNCHD_LABEL="tech.swcs.lifetime"
+CF_SERVICE_NAME="lifetime-cloudflare"
+CF_LAUNCHD_LABEL="tech.swcs.lifetime-cloudflare"
+CF_GITHUB_API="https://api.github.com/repos/cloudflare/cloudflared/releases/latest"
 TMP_DIR=""
 
 cleanup_tmp() {
@@ -243,6 +246,221 @@ start_and_enable_service() {
   fi
 }
 
+find_cloudflared_bin() {
+  if command -v cloudflared >/dev/null 2>&1; then
+    command -v cloudflared
+  elif [ -x "/usr/local/bin/cloudflared" ]; then
+    echo "/usr/local/bin/cloudflared"
+  elif [ -x "/opt/homebrew/bin/cloudflared" ]; then
+    echo "/opt/homebrew/bin/cloudflared"
+  fi
+}
+
+is_cloudflared_service_configured() {
+  local os="$1"
+  if [ "$os" = "linux" ] && [ -f "/etc/systemd/system/${CF_SERVICE_NAME}.service" ]; then
+    return 0
+  elif [ "$os" = "darwin" ] && [ -f "${HOME}/Library/LaunchAgents/${CF_LAUNCHD_LABEL}.plist" ]; then
+    return 0
+  fi
+  return 1
+}
+
+stop_cloudflared_service_if_running() {
+  local os="$1"
+  if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet "$CF_SERVICE_NAME" 2>/dev/null; then
+      info "Stopping ${CF_SERVICE_NAME} systemd service..."
+      sudo systemctl stop "$CF_SERVICE_NAME" || true
+    fi
+  elif [ "$os" = "darwin" ]; then
+    local plist="${HOME}/Library/LaunchAgents/${CF_LAUNCHD_LABEL}.plist"
+    if [ -f "$plist" ]; then
+      launchctl bootout "gui/$(id -u)/${CF_LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
+    fi
+  fi
+}
+
+restart_cloudflared_service_if_configured() {
+  local os="$1"
+  if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1 && [ -f "/etc/systemd/system/${CF_SERVICE_NAME}.service" ]; then
+    sudo systemctl restart "$CF_SERVICE_NAME"
+  elif [ "$os" = "darwin" ]; then
+    local plist="${HOME}/Library/LaunchAgents/${CF_LAUNCHD_LABEL}.plist"
+    if [ -f "$plist" ]; then
+      launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist"
+    fi
+  fi
+}
+
+install_or_update_cloudflared() {
+  local os="$1"
+  local arch="$2"
+  [ -n "$TMP_DIR" ] || TMP_DIR="$(mktemp -d)"
+
+  info "Checking latest cloudflared release..."
+  local cf_json cf_latest
+  cf_json="$(curl -fsSL -H "Accept: application/vnd.github+json" "$CF_GITHUB_API" 2>/dev/null || true)"
+  cf_latest="$(printf "%s" "$cf_json" | grep -oE '"tag_name"[[:space:]]*:[[:space:]]*"[^"]+"' | head -n 1 | sed -E 's/.*"([^"]+)"$/\1/' || true)"
+
+  local existing_cf
+  existing_cf="$(find_cloudflared_bin || true)"
+  if [ -n "$existing_cf" ]; then
+    local cf_current
+    cf_current="$("$existing_cf" --version 2>/dev/null | awk '{print $3}' | head -n 1 || echo "unknown")"
+    if [ -n "$cf_latest" ] && [ "$cf_current" = "$cf_latest" ]; then
+      info "cloudflared is already up to date (${cf_current})."
+      echo "$existing_cf"
+      return
+    fi
+    if [ -n "$cf_latest" ]; then
+      info "Updating cloudflared from ${cf_current} -> ${cf_latest}..."
+    else
+      info "Updating cloudflared..."
+    fi
+    stop_cloudflared_service_if_running "$os"
+  else
+    info "Installing cloudflared ${cf_latest:-latest}..."
+  fi
+
+  local cf_dl="${TMP_DIR}/cloudflared"
+  if [ "$os" = "linux" ]; then
+    curl -#fL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${arch}" -o "$cf_dl"
+  else
+    local tgz_path="${TMP_DIR}/cloudflared.tgz"
+    curl -#fL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-darwin-${arch}.tgz" -o "$tgz_path"
+    tar -xzf "$tgz_path" -C "$TMP_DIR"
+  fi
+  chmod +x "$cf_dl"
+
+  local cf_dir cf_target
+  if [ -n "$existing_cf" ]; then
+    cf_dir="$(dirname "$existing_cf")"
+  else
+    cf_dir="$(resolve_install_dir)"
+  fi
+  cf_target="${cf_dir}/cloudflared"
+
+  if [ -w "$cf_dir" ] 2>/dev/null || { [ ! -e "$cf_dir" ] && mkdir -p "$cf_dir" 2>/dev/null; }; then
+    mv -f "$cf_dl" "$cf_target"
+  else
+    info "Elevated permissions required to install cloudflared to ${cf_dir}..."
+    sudo mkdir -p "$cf_dir"
+    sudo mv -f "$cf_dl" "$cf_target"
+    sudo chmod +x "$cf_target"
+  fi
+
+  ensure_path_profile "$cf_dir"
+  restart_cloudflared_service_if_configured "$os"
+  info "cloudflared ready at ${cf_target} ($("$cf_target" --version 2>/dev/null | awk '{print $3}' || echo "installed"))."
+  echo "$cf_target"
+}
+
+setup_cloudflared_service() {
+  local os="$1"
+  local cf_bin="$2"
+  local cf_token="$3"
+
+  if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    local unit_file="/etc/systemd/system/${CF_SERVICE_NAME}.service"
+    info "Configuring ${CF_SERVICE_NAME} systemd service (auto-start on boot + auto-restart)..."
+    sudo tee "$unit_file" >/dev/null <<EOF
+[Unit]
+Description=Lifetime Cloudflare Tunnel (SWCS Foundation)
+After=network-online.target lifetime.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=${cf_bin} tunnel --no-autoupdate run --token ${cf_token}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    sudo systemctl daemon-reload
+    sudo systemctl enable "$CF_SERVICE_NAME"
+    sudo systemctl restart "$CF_SERVICE_NAME"
+    info "${CF_SERVICE_NAME} service is running and enabled on boot."
+  elif [ "$os" = "darwin" ]; then
+    local data_dir="${HOME}/.local/share/lifetime"
+    local launch_dir="${HOME}/Library/LaunchAgents"
+    local plist="${launch_dir}/${CF_LAUNCHD_LABEL}.plist"
+    mkdir -p "$data_dir" "$launch_dir"
+    info "Configuring macOS LaunchAgent ${CF_LAUNCHD_LABEL} (auto-start + auto-restart)..."
+    cat > "$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${CF_LAUNCHD_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${cf_bin}</string>
+    <string>tunnel</string>
+    <string>--no-autoupdate</string>
+    <string>run</string>
+    <string>--token</string>
+    <string>${cf_token}</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>${data_dir}/cloudflared.log</string>
+  <key>StandardErrorPath</key>
+  <string>${data_dir}/cloudflared.log</string>
+</dict>
+</plist>
+EOF
+    launchctl bootout "gui/$(id -u)/${CF_LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist"
+    info "${CF_SERVICE_NAME} LaunchAgent is running and enabled on startup."
+  else
+    local data_dir="${HOME}/.local/share/lifetime"
+    mkdir -p "$data_dir"
+    nohup "$cf_bin" tunnel --no-autoupdate run --token "$cf_token" > "${data_dir}/cloudflared.log" 2>&1 < /dev/null &
+    info "cloudflared started in background (log: ${data_dir}/cloudflared.log)."
+  fi
+}
+
+prompt_cloudflare_tunnel() {
+  local os="$1"
+  local arch="$2"
+
+  local cf_answer="n"
+  if [ -r /dev/tty ]; then
+    printf "\nApakah ingin menambahkan Cloudflare Tunnel? [y/N]: " > /dev/tty
+    IFS= read -r cf_answer < /dev/tty || cf_answer="n"
+  fi
+
+  case "$cf_answer" in
+    y|Y)
+      local cf_token=""
+      if [ -r /dev/tty ]; then
+        printf "Masukkan Cloudflare Tunnel Token: " > /dev/tty
+        IFS= read -r cf_token < /dev/tty || cf_token=""
+      fi
+      cf_token="$(printf "%s" "$cf_token" | tr -d '[:space:]')"
+      if [ -z "$cf_token" ]; then
+        warn "Cloudflare Tunnel Token kosong, melewati konfigurasi Cloudflare Tunnel."
+        return
+      fi
+      local cf_bin
+      cf_bin="$(install_or_update_cloudflared "$os" "$arch")"
+      setup_cloudflared_service "$os" "$cf_bin" "$cf_token"
+      ;;
+    *)
+      if is_cloudflared_service_configured "$os"; then
+        install_or_update_cloudflared "$os" "$arch" >/dev/null || true
+      fi
+      ;;
+  esac
+}
+
 print_runtime_summary() {
   local os="$1"
   local bin_path="$2"
@@ -296,6 +514,10 @@ print_runtime_summary() {
   if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1; then
     printf "    systemctl status lifetime\n"
     printf "    journalctl -u lifetime -f\n"
+    if [ -f "/etc/systemd/system/${CF_SERVICE_NAME}.service" ]; then
+      printf "    systemctl status %s\n" "$CF_SERVICE_NAME"
+      printf "    journalctl -u %s -f\n" "$CF_SERVICE_NAME"
+    fi
   elif [ "$os" = "darwin" ]; then
     printf "    launchctl list | grep lifetime\n"
   fi
@@ -341,6 +563,7 @@ main() {
     if [ "$current_version" = "$latest_tag" ]; then
       info "Lifetime is already up to date (${latest_tag}). Ensuring service is running..."
       start_and_enable_service "$os" "$existing_bin"
+      prompt_cloudflare_tunnel "$os" "$arch"
       print_runtime_summary "$os" "$existing_bin" "$current_version"
       exit 0
     fi
@@ -390,6 +613,7 @@ main() {
   else
     info "Lifetime installed successfully (${installed_ver}) at ${target_path}."
   fi
+  prompt_cloudflare_tunnel "$os" "$arch"
   print_runtime_summary "$os" "$target_path" "$installed_ver"
 }
 

@@ -3,6 +3,8 @@ set -euo pipefail
 
 BINARY_NAME="lifetime"
 LAUNCHD_LABEL="tech.swcs.lifetime"
+CF_SERVICE_NAME="lifetime-cloudflare"
+CF_LAUNCHD_LABEL="tech.swcs.lifetime-cloudflare"
 
 info() { printf "\033[1;32m==>\033[0m %s\n" "$*"; }
 warn() { printf "\033[1;33m[warn]\033[0m %s\n" "$*"; }
@@ -42,27 +44,35 @@ remove_dir() {
 cleanup_services() {
   # Linux systemd cleanup
   if command -v systemctl >/dev/null 2>&1; then
-    if systemctl is-active --quiet lifetime 2>/dev/null; then
-      info "Stopping lifetime systemd service..."
-      sudo systemctl stop lifetime || true
-    fi
-    if systemctl is-enabled --quiet lifetime 2>/dev/null; then
-      info "Disabling lifetime systemd service..."
-      sudo systemctl disable lifetime || true
-    fi
-    if [ -f "/etc/systemd/system/lifetime.service" ]; then
-      remove_file "/etc/systemd/system/lifetime.service"
+    local reloaded=false
+    for svc in lifetime "$CF_SERVICE_NAME"; do
+      if systemctl is-active --quiet "$svc" 2>/dev/null; then
+        info "Stopping ${svc} systemd service..."
+        sudo systemctl stop "$svc" || true
+      fi
+      if systemctl is-enabled --quiet "$svc" 2>/dev/null; then
+        info "Disabling ${svc} systemd service..."
+        sudo systemctl disable "$svc" || true
+      fi
+      if [ -f "/etc/systemd/system/${svc}.service" ]; then
+        remove_file "/etc/systemd/system/${svc}.service"
+        reloaded=true
+      fi
+    done
+    if [ "$reloaded" = true ]; then
       sudo systemctl daemon-reload || true
     fi
   fi
 
   # macOS launchd cleanup
-  local plist="${HOME}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"
-  if [ -f "$plist" ]; then
-    info "Unloading macOS LaunchAgent..."
-    launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
-    remove_file "$plist"
-  fi
+  for lbl in "$LAUNCHD_LABEL" "$CF_LAUNCHD_LABEL"; do
+    local plist="${HOME}/Library/LaunchAgents/${lbl}.plist"
+    if [ -f "$plist" ]; then
+      info "Unloading macOS LaunchAgent (${lbl})..."
+      launchctl bootout "gui/$(id -u)/${lbl}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
+      remove_file "$plist"
+    fi
+  done
 
   # Stop any remaining process
   if pgrep -x "$BINARY_NAME" >/dev/null 2>&1; then
