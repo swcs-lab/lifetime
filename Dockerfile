@@ -12,16 +12,19 @@ ARG VERSION=dev
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /app
+RUN apk add --no-cache ca-certificates tzdata && mkdir -p /app/storage
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=fe-builder /app/web/dist ./web/dist
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w -X main.Version=${VERSION}" -o /app/bin/lifetime .
 
-# Stage 3: Minimal Runtime
-FROM alpine:3.21
+# Stage 3: Minimal Scratch Runtime (0 OS packages, 0 OS CVEs)
+FROM scratch
 WORKDIR /app
-RUN apk add --no-cache ca-certificates tzdata && mkdir -p /app/bin /app/storage
+COPY --from=be-builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=be-builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=be-builder /app/storage /app/storage
 COPY --from=be-builder /app/bin/lifetime /app/bin/lifetime
 EXPOSE 3000
 VOLUME ["/app/storage"]
