@@ -40,8 +40,8 @@
       {
         "name": "monitor_checks",
         "schemaName": "public",
-        "x": 1023.09130859375,
-        "y": 354
+        "x": 1020.69189453125,
+        "y": 209.5391005646776
       },
       {
         "name": "monitor_events",
@@ -96,6 +96,36 @@
         "secondTableName": "monitors",
         "secondSchemaName": "public",
         "secondRelation": "1",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "monitors",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "monitor_id"
+        ],
+        "secondTableName": "monitor_checks",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "monitors",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "monitor_id"
+        ],
+        "secondTableName": "monitor_events",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
         "checkPoints": []
       }
     ],

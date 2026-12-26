@@ -66,7 +66,7 @@ Table settings {
 
 Table monitor_checks {
   id integer [pk, increment]
-  monitor_id integer [not null]
+  monitor_id integer [not null, ref: > monitors.id]
   status varchar(10) [not null]
   status_code integer [not null, default: 0]
   response_time_ms integer [not null, default: 0]
@@ -80,7 +80,7 @@ Table monitor_checks {
 
 Table monitor_events {
   id integer [pk, increment]
-  monitor_id integer [not null]
+  monitor_id integer [not null, ref: > monitors.id]
   monitor_name varchar(120)
   status varchar(20) [not null]
   reason_code varchar(32)
@@ -118,7 +118,3 @@ TableGroup "Yearly Records (<YYYY>.db)" [color: #3B82F6] {
   - **monitor_events**: Catatan kejadian DOWN / UP beserta durasi & alasannya
   '''
 }
-
-// Logical cross-SQLite relationships (database.db <-> <YYYY>.db)
-Ref: monitor_checks.monitor_id > monitors.id
-Ref: monitor_events.monitor_id > monitors.id
