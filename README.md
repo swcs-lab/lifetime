@@ -47,29 +47,6 @@
 
 ---
 
-## Features
-
-- **Multi-Protocol Uptime Monitoring**: Concurrent Go probe engine supporting `HTTP(S)` (status code + keyword matching), `TCP`, `DNS`, `Ping`, and `Heartbeat` checks.
-- **Public Status Pages**:
-  - `/` — Overall operational status, 90-day uptime bar strip with interactive tooltips, 24h/7d/30d/90d overall uptime, and recent status updates.
-  - `/history` — Weekly navigable incident & status update history.
-  - `/server/:id` — Per-monitor detail page (UUIDv7) with 90-day uptime, response-time area chart (`Avg`, `Max`, `Min` ms), and paginated event logs.
-  - `/server/:id/calendar` — Multi-month uptime calendar view with monitor switcher and per-day tooltips.
-- **Admin Control Panel (`/app/*`)**:
-  - Protected by **JWT** (`HS256`) authentication at `/login` (password-only login; default initial password `12345678` stored in `settings` with forced password change on first sign-in) with optional **TOTP 2FA**.
-  - **Dashboard** (`/app/dashboard`), **Analytics** (`/app/analytics`), **Servers** (`/app/servers`), **Reports** (`/app/reports` with CSV export), **Notifications** (`/app/notifications`), **Backup** (`/app/backup`), and **Settings** (`/app/settings`).
-- **Mobile-Responsive**: Built mobile-first for phones, tablets, and desktops.
-
----
-
-## Tech Stack
-
-- **Backend**: Go (`CGO_ENABLED=0`), GoFiber v2, GORM + Pure-Go SQLite (`github.com/glebarez/sqlite` in WAL mode), JWT, `bcrypt`, `pquerna/otp`.
-- **Frontend**: Vue 3 (TypeScript, `<script setup>`), Tailwind CSS v4, Vue Router, Pinia, `@pinia/colada`, `ky`, `zod`, `lucide-vue-next`.
-- **Distribution**: Single binary (`bin/lifetime`) or multi-stage Docker image (`swcslab/lifetime`).
-
----
-
 ## Quick Start
 
 ### 1. One-Line Installer / Upgrader (`curl | bash`)
@@ -110,6 +87,31 @@ docker run -d \
 ```
 
 Open `http://localhost:3000` for the public status page, or `http://localhost:3000/login` for the admin dashboard (default password: `12345678`).
+
+---
+
+## Features
+
+![Lifetime Preview](brand/image.png)
+
+- **Multi-Protocol Uptime Monitoring**: Concurrent Go probe engine supporting `HTTP(S)` (status code + keyword matching), `TCP`, `DNS`, `Ping`, and `Heartbeat` checks.
+- **Public Status Pages**:
+  - `/` — Overall operational status, 90-day uptime bar strip with interactive tooltips, 24h/7d/30d/90d overall uptime, and recent status updates.
+  - `/history` — Weekly navigable incident & status update history.
+  - `/server/:id` — Per-monitor detail page (UUIDv7) with 90-day uptime, response-time area chart (`Avg`, `Max`, `Min` ms), and paginated event logs.
+  - `/server/:id/calendar` — Multi-month uptime calendar view with monitor switcher and per-day tooltips.
+- **Admin Control Panel (`/app/*`)**:
+  - Protected by **JWT** (`HS256`) authentication at `/login` (password-only login; default initial password `12345678` stored in `settings` with forced password change on first sign-in) with optional **TOTP 2FA**.
+  - **Dashboard** (`/app/dashboard`), **Analytics** (`/app/analytics`), **Servers** (`/app/servers`), **Reports** (`/app/reports` with CSV export), **Notifications** (`/app/notifications`), **Backup** (`/app/backup`), and **Settings** (`/app/settings`).
+- **Mobile-Responsive**: Built mobile-first for phones, tablets, and desktops.
+
+---
+
+## Tech Stack
+
+- **Backend**: Go (`CGO_ENABLED=0`), GoFiber v2, GORM + Pure-Go SQLite (`github.com/glebarez/sqlite` in WAL mode), JWT, `bcrypt`, `pquerna/otp`.
+- **Frontend**: Vue 3 (TypeScript, `<script setup>`), Tailwind CSS v4, Vue Router, Pinia, `@pinia/colada`, `ky`, `zod`, `lucide-vue-next`.
+- **Distribution**: Single binary (`bin/lifetime`) or multi-stage Docker image (`swcslab/lifetime`).
 
 ---
 

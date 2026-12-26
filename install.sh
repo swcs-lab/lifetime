@@ -56,6 +56,15 @@ detect_local_ips() {
   fi
 }
 
+detect_public_ip() {
+  local ip_val=""
+  ip_val="$(curl -fsS --max-time 3 https://api.ipify.org 2>/dev/null || curl -fsS --max-time 3 https://ifconfig.me 2>/dev/null || true)"
+  ip_val="$(printf "%s" "$ip_val" | tr -d '[:space:]')"
+  if printf "%s" "$ip_val" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; then
+    echo "$ip_val"
+  fi
+}
+
 resolve_install_dir() {
   if [ -d "/opt/homebrew/bin" ] && [ -w "/opt/homebrew/bin" ] && echo ":$PATH:" | grep -q ":/opt/homebrew/bin:"; then
     echo "/opt/homebrew/bin"
@@ -243,8 +252,9 @@ print_runtime_summary() {
   local pid=""
   pid="$(pgrep -o "$BINARY_NAME" 2>/dev/null || true)"
 
-  local ips primary_ip="127.0.0.1"
+  local ips public_ip primary_ip="127.0.0.1"
   ips="$(detect_local_ips)"
+  public_ip="$(detect_public_ip)"
   if [ -n "$ips" ]; then
     primary_ip="$(printf "%s\n" "$ips" | head -n 1)"
   fi
@@ -257,6 +267,9 @@ print_runtime_summary() {
     while IFS= read -r ip_addr; do
       [ -n "$ip_addr" ] && printf "  Network   : http://%s:3000\n" "$ip_addr"
     done <<< "$ips"
+  fi
+  if [ -n "$public_ip" ]; then
+    printf "  Public URL: http://%s:3000\n" "$public_ip"
   fi
   printf "  Admin URL : http://%s:3000/login\n" "$primary_ip"
 
@@ -341,7 +354,7 @@ main() {
 
   local base_url="https://github.com/${REPO}/releases/download/${latest_tag}"
   info "Downloading ${asset_name}..."
-  curl -fsSL "${base_url}/${asset_name}" -o "${TMP_DIR}/${BINARY_NAME}"
+  curl -#fL "${base_url}/${asset_name}" -o "${TMP_DIR}/${BINARY_NAME}"
   if curl -fsSL "${base_url}/checksums.txt" -o "${TMP_DIR}/checksums.txt" 2>/dev/null; then
     verify_checksum "${TMP_DIR}/${BINARY_NAME}" "${TMP_DIR}/checksums.txt" "$asset_name"
   fi
