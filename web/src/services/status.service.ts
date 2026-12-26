@@ -24,11 +24,10 @@ const OverallLatencySchema = z.object({
 })
 
 const PublicMonitorSummarySchema = z.object({
-  id: z.number(),
-  uuid: z.string().optional().default(''),
-  group_id: z.number().optional().default(0),
+  id: z.string(),
+  group_id: z.string().optional().default(''),
   name: z.string(),
-  type: z.string(),
+  source: z.string().optional().default('ping'),
   status: z.string(),
   status_class: z.string(),
   uptime_90_days: z.string(),
@@ -65,7 +64,7 @@ const PublicStatusOverviewSchema = z.object({
 
 const PublicEventItemSchema = z.object({
   id: z.number(),
-  monitor_id: z.number(),
+  monitor_id: z.string(),
   monitor_name: z.string(),
   class: z.string(),
   label: z.string(),
@@ -101,15 +100,13 @@ const PublicMonitorDetailSchema = z.object({
 
 const PublicMonitorCalendarSchema = z.object({
   monitor: z.object({
-    id: z.number(),
-    uuid: z.string().optional().default(''),
+    id: z.string(),
     name: z.string(),
     status: z.string(),
   }),
   monitors: z.array(
     z.object({
-      id: z.number(),
-      uuid: z.string().optional().default(''),
+      id: z.string(),
       name: z.string(),
       status: z.string(),
     }),

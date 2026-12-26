@@ -48,6 +48,24 @@
         "schemaName": "public",
         "x": 1023.09130859375,
         "y": 656
+      },
+      {
+        "name": "groups",
+        "schemaName": "public",
+        "x": 12,
+        "y": 1058
+      },
+      {
+        "name": "servers",
+        "schemaName": "public",
+        "x": 274.841796875,
+        "y": 1058
+      },
+      {
+        "name": "api_keys",
+        "schemaName": "public",
+        "x": 631.09130859375,
+        "y": 1058
       }
     ],
     "tableGroupCollapseStates": [],
@@ -92,6 +110,66 @@
         "firstRelation": "1",
         "secondFieldNames": [
           "monitor_id"
+        ],
+        "secondTableName": "monitor_events",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "groups",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "group_id"
+        ],
+        "secondTableName": "servers",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "api_keys",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "api_key_id"
+        ],
+        "secondTableName": "servers",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "servers",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "server_id"
+        ],
+        "secondTableName": "monitor_checks",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      },
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "servers",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "server_id"
         ],
         "secondTableName": "monitor_events",
         "secondSchemaName": "public",

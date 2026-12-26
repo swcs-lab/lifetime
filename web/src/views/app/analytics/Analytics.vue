@@ -14,7 +14,7 @@ const { data: overview } = useQuery({
   query: () => fetchMonitorList(1, 50, selectedYear.value),
 })
 
-const selectedId = ref<number | null>(null)
+const selectedId = ref<string | null>(null)
 const activeMonitorId = computed(() => selectedId.value ?? overview.value?.monitors[0]?.id ?? null)
 
 const { data: detail } = useQuery({
@@ -84,7 +84,7 @@ const maxLatency = computed(() => {
           <select
             :value="activeMonitorId ?? ''"
             class="appearance-none w-full pl-3 pr-9 py-1.5 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
-            @change="selectedId = Number(($event.target as HTMLSelectElement).value)"
+            @change="selectedId = ($event.target as HTMLSelectElement).value"
           >
             <option v-for="m in overview.monitors" :key="m.id" :value="m.id">
               {{ m.group_name }} · {{ m.name }}

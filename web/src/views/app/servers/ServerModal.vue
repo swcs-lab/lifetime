@@ -6,7 +6,7 @@ import type { AdminMonitor, MonitorPayload } from '@/services/admin.service'
 
 interface Props {
   open: boolean
-  groupId: number
+  groupId: string
   groupName?: string
   editing?: AdminMonitor | null
   saving?: boolean

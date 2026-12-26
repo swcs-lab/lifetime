@@ -22,6 +22,7 @@ import (
 	"lifetime/server/core/archive"
 	"lifetime/server/core/realtime"
 	"lifetime/server/core/response"
+	"lifetime/server/modules/api_keys"
 	"lifetime/server/modules/auth"
 	"lifetime/server/modules/backups"
 	"lifetime/server/modules/monitors"
@@ -54,7 +55,8 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 	app.Use(compress.New(compress.Config{
 		Level: compress.LevelBestSpeed,
 		Next: func(c *fiber.Ctx) bool {
-			return strings.HasPrefix(c.Path(), "/ws")
+			p := c.Path()
+			return strings.HasPrefix(p, "/ws") || strings.HasPrefix(p, "/api/v1/client/stream")
 		},
 	}))
 	app.Use(logger.New(logger.Config{
@@ -88,8 +90,10 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 	})
 
 	auth.Routes(v1, db, jwtSecret)
+	api_keys.Routes(v1, db, jwtSecret)
 	settings.Routes(v1, db, jwtSecret)
 	monitors.Routes(v1, db, records, jwtSecret)
+	monitors.ClientRoutes(v1, db, records)
 	notifications.Routes(v1, db, jwtSecret)
 	backups.Routes(v1, db, records, jwtSecret)
 

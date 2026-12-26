@@ -22,10 +22,15 @@ for platform in "${PLATFORMS[@]}"; do
   GOOS="${platform%/*}"
   GOARCH="${platform#*/}"
   OUT_NAME="lifetime-${GOOS}-${GOARCH}"
+  CLIENT_OUT_NAME="lifetime-client-${GOOS}-${GOARCH}"
   echo "==> Compiling ${OUT_NAME} (${VERSION})..."
   CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
     go build -ldflags="-s -w -X main.Version=${VERSION}" \
     -o "${OUT_DIR}/${OUT_NAME}" .
+  echo "==> Compiling ${CLIENT_OUT_NAME} (${VERSION})..."
+  CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+    go build -ldflags="-s -w -X lifetime/server/version.AppVersion=${VERSION}" \
+    -o "${OUT_DIR}/${CLIENT_OUT_NAME}" ./cmd/lifetime-client
 done
 
 echo "==> Generating SHA256 checksums..."

@@ -7,29 +7,40 @@ import (
 	"gorm.io/gorm"
 )
 
-// ServerGroup groups related servers/monitors together.
+// ServerGroup groups related servers together in the `groups` table.
 type ServerGroup struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
+	ID        string    `gorm:"primaryKey;size:36" json:"id"`
 	Name      string    `gorm:"size:100;not null" json:"name"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Monitors  []Monitor `gorm:"foreignKey:GroupID" json:"monitors,omitempty"`
 }
 
-// Monitor represents a monitored endpoint or service.
+// TableName overrides the table name to `groups`.
+func (ServerGroup) TableName() string {
+	return "groups"
+}
+
+// BeforeCreate assigns a UUIDv7 primary key if unset.
+func (g *ServerGroup) BeforeCreate(_ *gorm.DB) error {
+	if g.ID == "" {
+		u, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		g.ID = u.String()
+	}
+	return nil
+}
+
+// Monitor represents a monitored server in the `servers` table.
 type Monitor struct {
-	ID                  uint       `gorm:"primaryKey" json:"id"`
-	UUID                string     `gorm:"size:36;uniqueIndex" json:"uuid"`
-	GroupID             uint       `gorm:"index;not null;default:0" json:"group_id"`
+	ID                  string     `gorm:"primaryKey;size:36" json:"id"`
+	GroupID             string     `gorm:"index;size:36;not null" json:"group_id"`
 	Name                string     `gorm:"size:120;not null" json:"name"`
-	Type                string     `gorm:"size:20;not null;default:http" json:"type"` // http, tcp, dns, ping, heartbeat
 	Target              string     `gorm:"size:500;not null" json:"target"`
-	IntervalSeconds     int        `gorm:"not null;default:60" json:"interval_seconds"`
-	TimeoutMs           int        `gorm:"not null;default:10000" json:"timeout_ms"`
-	Retries             int        `gorm:"not null;default:2" json:"retries"`
-	ExpectedStatus      int        `gorm:"not null;default:200" json:"expected_status"`
-	Keyword             string     `gorm:"size:255" json:"keyword,omitempty"`
-	GroupName           string     `gorm:"size:100;default:Monitors" json:"group_name"`
+	Source              string     `gorm:"size:20;not null;default:ping" json:"source"` // ping | client
+	APIKeyID            string     `gorm:"index;size:36" json:"api_key_id,omitempty"`
 	Status              string     `gorm:"size:20;not null;default:up" json:"status"` // up, down, paused
 	ConsecutiveFailures int        `gorm:"not null;default:0" json:"consecutive_failures"`
 	IsActive            bool       `gorm:"not null;default:true" json:"is_active"`
@@ -37,36 +48,42 @@ type Monitor struct {
 	LastResponseTimeMs  int64      `gorm:"not null;default:0" json:"last_response_time_ms"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
+	GroupName           string     `gorm:"-" json:"group_name"`
 }
 
-// BeforeCreate ensures every Monitor has a UUIDv7 public identifier.
+// TableName overrides the table name to `servers`.
+func (Monitor) TableName() string {
+	return "servers"
+}
+
+// BeforeCreate assigns a UUIDv7 primary key if unset.
 func (m *Monitor) BeforeCreate(_ *gorm.DB) error {
-	if m.UUID == "" {
+	if m.ID == "" {
 		u, err := uuid.NewV7()
 		if err != nil {
 			return err
 		}
-		m.UUID = u.String()
+		m.ID = u.String()
 	}
 	return nil
 }
 
-// MonitorCheck stores individual probe execution results.
+// MonitorCheck stores individual probe execution results in `<YYYY>.db`.
 type MonitorCheck struct {
 	ID             uint      `gorm:"primaryKey" json:"id"`
-	MonitorID      uint      `gorm:"index:idx_monitor_checked,priority:1;not null" json:"monitor_id"`
+	ServerID       string    `gorm:"column:server_id;index:idx_server_checked,priority:1;size:36;not null" json:"server_id"`
 	Status         string    `gorm:"size:10;not null" json:"status"` // up, down
 	StatusCode     int       `gorm:"not null;default:0" json:"status_code"`
 	ResponseTimeMs int64     `gorm:"not null;default:0" json:"response_time_ms"`
 	ErrorMessage   string    `gorm:"size:255" json:"error_message,omitempty"`
-	CheckedAt      time.Time `gorm:"index:idx_monitor_checked,priority:2;not null" json:"checked_at"`
+	CheckedAt      time.Time `gorm:"index:idx_server_checked,priority:2;not null" json:"checked_at"`
 }
 
-// MonitorEvent stores state transition events (up / down / paused) for Recent Events and History.
+// MonitorEvent stores state transition events (up / down / paused) in `<YYYY>.db`.
 type MonitorEvent struct {
 	ID              uint       `gorm:"primaryKey" json:"id"`
-	MonitorID       uint       `gorm:"index;not null" json:"monitor_id"`
-	MonitorName     string     `gorm:"size:120" json:"monitor_name"`
+	ServerID        string     `gorm:"column:server_id;index;size:36;not null" json:"server_id"`
+	MonitorName     string     `gorm:"column:monitor_name;size:120" json:"monitor_name"`
 	Status          string     `gorm:"size:20;not null" json:"status"` // up, down, paused
 	ReasonCode      string     `gorm:"size:32" json:"reason_code"`
 	ReasonShort     string     `gorm:"size:120" json:"reason_short"`
@@ -91,8 +108,8 @@ type DailyRatio struct {
 	Date         string `json:"date"`
 	Ratio        string `json:"ratio"`
 	AvgLatencyMs int64  `json:"avg_latency_ms"`
-	Label        string `json:"label"` // excellent, warning, danger, none
-	Color        string `json:"color"` // green, orange, red, grey
+	Label        string `json:"label"` // excellent, good, warning, degraded, danger, none
+	Color        string `json:"color"` // green, lime, orange, deep-orange, red, grey
 }
 
 // OverallUptime summarizes uptime percentages across standard windows.
@@ -113,11 +130,10 @@ type OverallLatency struct {
 
 // PublicMonitorSummary is one row on the `/` status page.
 type PublicMonitorSummary struct {
-	ID                 uint         `json:"id"`
-	UUID               string       `json:"uuid"`
-	GroupID            uint         `json:"group_id"`
+	ID                 string       `json:"id"`
+	GroupID            string       `json:"group_id"`
 	Name               string       `json:"name"`
-	Type               string       `json:"type"`
+	Source             string       `json:"source"`
 	Status             string       `json:"status"`
 	StatusClass        string       `json:"status_class"` // success, danger, paused
 	Uptime90Days       string       `json:"uptime_90_days"`
@@ -167,10 +183,10 @@ type ResponseTimeSummary struct {
 	Points []ResponseTimePoint `json:"points"`
 }
 
-// PublicEventItem is a row in the Recent Events table on `/:id` and `/history`.
+// PublicEventItem is a row in the Recent Events table on `/server/:id` and `/history`.
 type PublicEventItem struct {
 	ID          uint   `json:"id"`
-	MonitorID   uint   `json:"monitor_id"`
+	MonitorID   string `json:"monitor_id"`
 	MonitorName string `json:"monitor_name"`
 	Class       string `json:"class"` // success, danger, paused
 	Label       string `json:"label"` // up, down, paused
@@ -182,7 +198,7 @@ type PublicEventItem struct {
 	ReasonFull  string `json:"reason_full"`
 }
 
-// PublicMonitorDetail is the payload for `/:id` (GET /api/v1/public/monitors/:id).
+// PublicMonitorDetail is the payload for `/server/:id` (GET /api/v1/public/monitors/:id).
 type PublicMonitorDetail struct {
 	Title          string               `json:"title"`
 	Monitor        PublicMonitorSummary `json:"monitor"`
@@ -201,7 +217,7 @@ type GroupRequest struct {
 
 // CreateMonitorRequest is the simplified DTO for creating or updating a server monitor.
 type CreateMonitorRequest struct {
-	GroupID uint   `json:"group_id" validate:"required,gt=0"`
+	GroupID string `json:"group_id" validate:"required,min=1,max=36"`
 	Name    string `json:"name" validate:"required,min=2,max=120"`
 	Target  string `json:"target" validate:"required,url,max=500"`
 }

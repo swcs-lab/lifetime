@@ -1,7 +1,17 @@
 <script setup lang="ts">
 defineOptions({ name: 'AppServersPage' })
 import { useQuery } from '@pinia/colada'
-import { ChevronDown, FolderPlus, Pause, Pencil, Play, Plus, Trash2, X } from 'lucide-vue-next'
+import {
+  ChevronDown,
+  FolderPlus,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Terminal,
+  Trash2,
+  X,
+} from 'lucide-vue-next'
 import { ref } from 'vue'
 import { z } from 'zod'
 import {
@@ -17,6 +27,7 @@ import {
   type MonitorPayload,
   type ServerGroup,
 } from '@/services/admin.service'
+import AddClientModal from '@/views/app/servers/AddClientModal.vue'
 import ServerModal from '@/views/app/servers/ServerModal.vue'
 
 const { data: groups, isPending, refetch } = useQuery({
@@ -24,9 +35,10 @@ const { data: groups, isPending, refetch } = useQuery({
   query: () => listServerGroups(),
 })
 
-const openGroupIds = ref<Set<number>>(new Set())
+const openGroupIds = ref<Set<string>>(new Set())
+const clientModalOpen = ref(false)
 
-function toggleAccordion(id: number) {
+function toggleAccordion(id: string) {
   const next = new Set(openGroupIds.value)
   if (next.has(id)) {
     next.delete(id)
@@ -152,14 +164,25 @@ async function confirmDeleteServer() {
         </p>
       </div>
 
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-white text-[13px] font-medium cursor-pointer"
-        @click="openAddGroup"
-      >
-        <FolderPlus class="w-4 h-4" />
-        <span>Add Group</span>
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f8f9fb] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white text-[13px] font-medium cursor-pointer"
+          @click="clientModalOpen = true"
+        >
+          <Terminal class="w-4 h-4 text-[#10b981]" />
+          <span>Add Client</span>
+        </button>
+
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-white text-[13px] font-medium cursor-pointer"
+          @click="openAddGroup"
+        >
+          <FolderPlus class="w-4 h-4" />
+          <span>Add Group</span>
+        </button>
+      </div>
     </div>
 
     <div
@@ -250,6 +273,7 @@ async function confirmDeleteServer() {
               >
                 <th class="py-2.5 px-4 font-medium">Server</th>
                 <th class="py-2.5 px-4 font-medium hidden md:table-cell">URL</th>
+                <th class="py-2.5 px-4 font-medium hidden sm:table-cell">Source</th>
                 <th class="py-2.5 px-4 font-medium">Status</th>
                 <th class="py-2.5 px-4 font-medium hidden sm:table-cell">Latency</th>
                 <th class="py-2.5 px-4 font-medium text-right">Actions</th>
@@ -273,6 +297,18 @@ async function confirmDeleteServer() {
                   class="py-3 px-4 text-[#687790] dark:text-[#94a3b8] hidden md:table-cell max-w-[280px] truncate"
                 >
                   {{ s.target }}
+                </td>
+                <td class="py-3 px-4 hidden sm:table-cell">
+                  <span
+                    class="px-2 py-0.5 rounded text-[11px] font-semibold uppercase"
+                    :class="
+                      s.source === 'client'
+                        ? 'bg-[#3b82f6]/10 text-[#3b82f6]'
+                        : 'bg-[#10b981]/10 text-[#10b981]'
+                    "
+                  >
+                    {{ s.source }}
+                  </span>
                 </td>
                 <td class="py-3 px-4">
                   <span
@@ -399,12 +435,19 @@ async function confirmDeleteServer() {
     <!-- Add/Edit Server Modal (2 Fields: Name + URL) -->
     <ServerModal
       :open="serverModalOpen"
-      :group-id="activeGroupForServer?.id ?? 0"
+      :group-id="activeGroupForServer?.id ?? ''"
       :group-name="activeGroupForServer?.name ?? ''"
       :editing="editingServer"
       :saving="serverSaving"
       @close="serverModalOpen = false"
       @save="handleSaveServer"
+    />
+
+    <!-- Add Client Modal (SSE Targets + API Key + Docker/Install Generator) -->
+    <AddClientModal
+      :open="clientModalOpen"
+      :groups="groups ?? []"
+      @close="clientModalOpen = false"
     />
 
     <!-- Delete Group Confirmation -->

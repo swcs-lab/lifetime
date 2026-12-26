@@ -2,9 +2,12 @@
 set -euo pipefail
 
 BINARY_NAME="lifetime"
+CLIENT_BINARY_NAME="lifetime-client"
 LAUNCHD_LABEL="tech.swcs.lifetime"
 CF_SERVICE_NAME="lifetime-cloudflare"
 CF_LAUNCHD_LABEL="tech.swcs.lifetime-cloudflare"
+CLIENT_SERVICE_NAME="lifetime-client"
+CLIENT_LAUNCHD_LABEL="tech.swcs.lifetime-client"
 
 info() { printf "\033[1;32m==>\033[0m %s\n" "$*"; }
 warn() { printf "\033[1;33m[warn]\033[0m %s\n" "$*"; }
@@ -45,7 +48,7 @@ cleanup_services() {
   # Linux systemd cleanup
   if command -v systemctl >/dev/null 2>&1; then
     local reloaded=false
-    for svc in lifetime "$CF_SERVICE_NAME"; do
+    for svc in lifetime "$CF_SERVICE_NAME" "$CLIENT_SERVICE_NAME"; do
       if systemctl is-active --quiet "$svc" 2>/dev/null; then
         info "Stopping ${svc} systemd service..."
         sudo systemctl stop "$svc" || true
@@ -65,7 +68,7 @@ cleanup_services() {
   fi
 
   # macOS launchd cleanup
-  for lbl in "$LAUNCHD_LABEL" "$CF_LAUNCHD_LABEL"; do
+  for lbl in "$LAUNCHD_LABEL" "$CF_LAUNCHD_LABEL" "$CLIENT_LAUNCHD_LABEL"; do
     local plist="${HOME}/Library/LaunchAgents/${lbl}.plist"
     if [ -f "$plist" ]; then
       info "Unloading macOS LaunchAgent (${lbl})..."
@@ -87,17 +90,20 @@ main() {
   cleanup_services
 
   local found=false
-  for path in \
-    "$(command -v "$BINARY_NAME" 2>/dev/null || true)" \
-    "/usr/local/bin/${BINARY_NAME}" \
-    "/opt/homebrew/bin/${BINARY_NAME}" \
-    "${HOME}/.local/bin/${BINARY_NAME}"
-  do
-    if [ -n "$path" ] && [ -e "$path" ]; then
-      remove_file "$path"
-      found=true
-    fi
+  for bin_name in "$BINARY_NAME" "$CLIENT_BINARY_NAME"; do
+    for path in \
+      "$(command -v "$bin_name" 2>/dev/null || true)" \
+      "/usr/local/bin/${bin_name}" \
+      "/opt/homebrew/bin/${bin_name}" \
+      "${HOME}/.local/bin/${bin_name}"
+    do
+      if [ -n "$path" ] && [ -e "$path" ]; then
+        remove_file "$path"
+        found=true
+      fi
+    done
   done
+  remove_file "/etc/default/${CLIENT_SERVICE_NAME}"
 
   if [ "$found" = false ]; then
     warn "No installed lifetime binary found in standard locations."

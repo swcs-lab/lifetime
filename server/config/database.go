@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
+	"lifetime/server/modules/api_keys"
 	"lifetime/server/modules/monitors"
 	"lifetime/server/modules/notifications"
 	"lifetime/server/modules/settings"
@@ -78,6 +79,9 @@ func NewDatabase(dbPath string) (*gorm.DB, error) {
 		return nil, err
 	}
 
+	if err := api_keys.Migrate(db); err != nil {
+		return nil, fmt.Errorf("auto-migrate api_keys: %w", err)
+	}
 	if err := monitors.Migrate(db); err != nil {
 		return nil, fmt.Errorf("auto-migrate monitors: %w", err)
 	}

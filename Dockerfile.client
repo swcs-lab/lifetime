@@ -1,0 +1,20 @@
+# Stage 1: Build Go Client Binary (Pure Go, CGO_ENABLED=0, NO frontend/Node.js)
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
+ARG VERSION=v0
+ARG TARGETOS=linux
+ARG TARGETARCH=amd64
+WORKDIR /app
+RUN apk add --no-cache ca-certificates tzdata
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd/ ./cmd/
+COPY server/version/ ./server/version/
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -ldflags="-s -w -X lifetime/server/version.AppVersion=${VERSION}" -o /app/bin/lifetime-client ./cmd/lifetime-client
+
+# Stage 2: Minimal Scratch Runtime (0 OS packages, 0 FE assets)
+FROM scratch
+WORKDIR /app
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /app/bin/lifetime-client /app/bin/lifetime-client
+CMD ["/app/bin/lifetime-client"]

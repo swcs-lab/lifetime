@@ -23,6 +23,11 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/app/servers/Servers.vue'),
       },
       {
+        path: 'api-keys',
+        name: 'app-api-keys',
+        component: () => import('@/views/app/api-keys/ApiKeys.vue'),
+      },
+      {
         path: 'reports',
         name: 'app-reports',
         component: () => import('@/views/app/reports/Reports.vue'),

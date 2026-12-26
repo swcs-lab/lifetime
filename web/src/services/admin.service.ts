@@ -2,12 +2,12 @@ import { z } from 'zod'
 import { http, parseResponse } from '@/services/http'
 
 const MonitorSchema = z.object({
-  id: z.number(),
-  group_id: z.number().optional().default(0),
+  id: z.string(),
+  group_id: z.string().optional().default(''),
   name: z.string(),
-  type: z.string(),
   target: z.string(),
-  group_name: z.string(),
+  source: z.string().optional().default('ping'),
+  group_name: z.string().optional().default(''),
   status: z.string(),
   is_active: z.boolean(),
   last_response_time_ms: z.number(),
@@ -15,10 +15,23 @@ const MonitorSchema = z.object({
 })
 
 const ServerGroupSchema = z.object({
-  id: z.number(),
+  id: z.string(),
   name: z.string(),
   created_at: z.string(),
   monitors: z.array(MonitorSchema).optional().default([]),
+})
+
+const ApiKeySchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  key_prefix: z.string(),
+  last_used_at: z.string().nullable().optional(),
+  created_at: z.string(),
+})
+
+const CreateApiKeyDataSchema = z.object({
+  api_key: ApiKeySchema,
+  plain_key: z.string(),
 })
 
 const NotificationChannelSchema = z.object({
@@ -40,11 +53,12 @@ const BackupFileSchema = z.object({
 
 export type AdminMonitor = z.infer<typeof MonitorSchema>
 export type ServerGroup = z.infer<typeof ServerGroupSchema>
+export type ApiKeyItem = z.infer<typeof ApiKeySchema>
 export type NotificationChannel = z.infer<typeof NotificationChannelSchema>
 export type BackupFile = z.infer<typeof BackupFileSchema>
 
 export interface MonitorPayload {
-  group_id: number
+  group_id: string
   name: string
   target: string
 }
@@ -76,7 +90,7 @@ export async function createServerGroup(name: string): Promise<ServerGroup> {
   return res.data
 }
 
-export async function updateServerGroup(id: number, name: string): Promise<ServerGroup> {
+export async function updateServerGroup(id: string, name: string): Promise<ServerGroup> {
   const res = await parseResponse(
     http.put(`groups/${id}`, { json: { name } }).json(),
     envelope(ServerGroupSchema),
@@ -84,8 +98,25 @@ export async function updateServerGroup(id: number, name: string): Promise<Serve
   return res.data
 }
 
-export async function deleteServerGroup(id: number): Promise<void> {
+export async function deleteServerGroup(id: string): Promise<void> {
   await http.delete(`groups/${id}`).json()
+}
+
+export async function listApiKeys(): Promise<ApiKeyItem[]> {
+  const res = await parseResponse(http.get('api-keys').json(), envelope(z.array(ApiKeySchema)))
+  return res.data
+}
+
+export async function createApiKey(name: string): Promise<{ api_key: ApiKeyItem; plain_key: string }> {
+  const res = await parseResponse(
+    http.post('api-keys', { json: { name } }).json(),
+    envelope(CreateApiKeyDataSchema),
+  )
+  return res.data
+}
+
+export async function deleteApiKey(id: string): Promise<void> {
+  await http.delete(`api-keys/${id}`).json()
 }
 
 export async function listAdminMonitors(): Promise<AdminMonitor[]> {
@@ -102,7 +133,7 @@ export async function createAdminMonitor(payload: MonitorPayload): Promise<Admin
 }
 
 export async function updateAdminMonitor(
-  id: number,
+  id: string,
   payload: MonitorPayload,
 ): Promise<AdminMonitor> {
   const res = await parseResponse(
@@ -112,7 +143,7 @@ export async function updateAdminMonitor(
   return res.data
 }
 
-export async function toggleAdminMonitor(id: number): Promise<AdminMonitor> {
+export async function toggleAdminMonitor(id: string): Promise<AdminMonitor> {
   const res = await parseResponse(
     http.patch(`monitors/${id}/toggle`).json(),
     envelope(MonitorSchema),
@@ -120,7 +151,7 @@ export async function toggleAdminMonitor(id: number): Promise<AdminMonitor> {
   return res.data
 }
 
-export async function deleteAdminMonitor(id: number): Promise<void> {
+export async function deleteAdminMonitor(id: string): Promise<void> {
   await http.delete(`monitors/${id}`).json()
 }
 

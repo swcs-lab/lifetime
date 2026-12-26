@@ -112,6 +112,21 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Build and push multi-arch lifetime-client Docker image (no FE)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.client
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: |
+            VERSION=${{ needs.prepare.outputs.version }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/lifetime-client:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/lifetime-client:${{ needs.prepare.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
       - name: Update Docker Hub Overview (README + Changelog)
         uses: peter-evans/dockerhub-description@v4
         with:

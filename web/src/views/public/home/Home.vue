@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'StatusHomePage' })
 import { useQuery } from '@pinia/colada'
-import { Calendar as CalendarIcon } from 'lucide-vue-next'
+import { Calendar as CalendarIcon, Code2 } from 'lucide-vue-next'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AudioSplash from '@/components/status/AudioSplash.vue'
@@ -66,11 +66,7 @@ onUnmounted(() => {
   statusStore.stopAlarm()
 })
 
-const firstMonitorUuid = computed(() => {
-  const first = overview.value?.monitors[0]
-  if (!first) return null
-  return first.uuid || String(first.id)
-})
+const firstMonitorId = computed(() => overview.value?.monitors[0]?.id ?? null)
 
 const groupedMonitors = computed(() => {
   const map = new Map<string, PublicMonitorSummary[]>()
@@ -157,12 +153,19 @@ const formattedUpdated = computed(() => {
           <div class="flex items-center gap-3">
             <YearSelect v-model="selectedYear" />
             <RouterLink
-              v-if="firstMonitorUuid"
-              :to="`/server/${firstMonitorUuid}/calendar`"
+              v-if="firstMonitorId"
+              :to="`/server/${firstMonitorId}/calendar`"
               class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
             >
               <CalendarIcon class="w-4 h-4" />
               <span>Calendar</span>
+            </RouterLink>
+            <RouterLink
+              to="/integration"
+              class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
+            >
+              <Code2 class="w-4 h-4" />
+              <span>Integration</span>
             </RouterLink>
           </div>
         </div>
@@ -224,7 +227,7 @@ const formattedUpdated = computed(() => {
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <RouterLink
-                      :to="`/server/${m.uuid || m.id}`"
+                      :to="`/server/${m.id}`"
                       class="text-[16px] font-bold text-[#131a26] dark:text-white hover:text-[#26b859] transition-colors truncate"
                     >
                       {{ m.name }}

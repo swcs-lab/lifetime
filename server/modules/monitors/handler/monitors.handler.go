@@ -131,9 +131,9 @@ func (h *Handler) List(c *fiber.Ctx) error {
 
 // Update handles PUT /api/v1/monitors/:id.
 func (h *Handler) Update(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
-		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	id := strings.TrimSpace(c.Params("id"))
+	if id == "" {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid server ID", "invalid_id")
 	}
 	var req model.CreateMonitorRequest
 	if err := c.BodyParser(&req); err != nil {
@@ -142,36 +142,36 @@ func (h *Handler) Update(c *fiber.Ctx) error {
 	if err := h.validate.Struct(req); err != nil {
 		return response.Error(c, fiber.StatusUnprocessableEntity, err.Error(), "validation_error")
 	}
-	updated, err := h.svc.UpdateMonitor(c.UserContext(), uint(id), req)
+	updated, err := h.svc.UpdateMonitor(c.UserContext(), id, req)
 	if err != nil {
-		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
+		return response.Error(c, fiber.StatusNotFound, "Server not found", "not_found")
 	}
-	return response.Success(c, updated, "Monitor updated")
+	return response.Success(c, updated, "Server updated")
 }
 
 // TogglePause handles PATCH /api/v1/monitors/:id/toggle.
 func (h *Handler) TogglePause(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
-		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	id := strings.TrimSpace(c.Params("id"))
+	if id == "" {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid server ID", "invalid_id")
 	}
-	updated, err := h.svc.TogglePause(c.UserContext(), uint(id))
+	updated, err := h.svc.TogglePause(c.UserContext(), id)
 	if err != nil {
-		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
+		return response.Error(c, fiber.StatusNotFound, "Server not found", "not_found")
 	}
-	return response.Success(c, updated, "Monitor status toggled")
+	return response.Success(c, updated, "Server status toggled")
 }
 
 // Delete handles DELETE /api/v1/monitors/:id.
 func (h *Handler) Delete(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
-		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	id := strings.TrimSpace(c.Params("id"))
+	if id == "" {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid server ID", "invalid_id")
 	}
-	if err := h.svc.DeleteMonitor(c.UserContext(), uint(id)); err != nil {
+	if err := h.svc.DeleteMonitor(c.UserContext(), id); err != nil {
 		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "delete_failed")
 	}
-	return response.Success(c, nil, "Monitor deleted")
+	return response.Success(c, nil, "Server deleted")
 }
 
 // ListGroups handles GET /api/v1/groups.
@@ -201,8 +201,8 @@ func (h *Handler) CreateGroup(c *fiber.Ctx) error {
 
 // UpdateGroup handles PUT /api/v1/groups/:id.
 func (h *Handler) UpdateGroup(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
+	id := strings.TrimSpace(c.Params("id"))
+	if id == "" {
 		return response.Error(c, fiber.StatusBadRequest, "Invalid group ID", "invalid_id")
 	}
 	var req model.GroupRequest
@@ -212,7 +212,7 @@ func (h *Handler) UpdateGroup(c *fiber.Ctx) error {
 	if err := h.validate.Struct(req); err != nil {
 		return response.Error(c, fiber.StatusUnprocessableEntity, err.Error(), "validation_error")
 	}
-	grp, err := h.svc.UpdateGroup(c.UserContext(), uint(id), req.Name)
+	grp, err := h.svc.UpdateGroup(c.UserContext(), id, req.Name)
 	if err != nil {
 		return response.Error(c, fiber.StatusNotFound, "Group not found", "not_found")
 	}
@@ -221,11 +221,11 @@ func (h *Handler) UpdateGroup(c *fiber.Ctx) error {
 
 // DeleteGroup handles DELETE /api/v1/groups/:id.
 func (h *Handler) DeleteGroup(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
+	id := strings.TrimSpace(c.Params("id"))
+	if id == "" {
 		return response.Error(c, fiber.StatusBadRequest, "Invalid group ID", "invalid_id")
 	}
-	if err := h.svc.DeleteGroup(c.UserContext(), uint(id)); err != nil {
+	if err := h.svc.DeleteGroup(c.UserContext(), id); err != nil {
 		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "group_delete_failed")
 	}
 	return response.Success(c, nil, "Group deleted")

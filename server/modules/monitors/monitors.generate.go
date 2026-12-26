@@ -1,13 +1,12 @@
 package monitors
 
 import (
-	"github.com/google/uuid"
 	"gorm.io/gorm"
 
 	"lifetime/server/modules/monitors/model"
 )
 
-// Migrate runs GORM auto-migration for master tables in database.db (records live in <year>.db).
+// Migrate runs GORM auto-migration for `groups`, `servers`, and `announcements` in database.db.
 func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(
 		&model.ServerGroup{},
@@ -17,13 +16,12 @@ func Migrate(db *gorm.DB) error {
 		return err
 	}
 
-	var missing []model.Monitor
-	if err := db.Where("uuid = '' OR uuid IS NULL").Find(&missing).Error; err == nil {
-		for i := range missing {
-			if u, err := uuid.NewV7(); err == nil {
-				_ = db.Model(&missing[i]).Update("uuid", u.String()).Error
-			}
-		}
+	// Clean up legacy table names if present from earlier releases.
+	if db.Migrator().HasTable("monitors") {
+		_ = db.Migrator().DropTable("monitors")
+	}
+	if db.Migrator().HasTable("server_groups") {
+		_ = db.Migrator().DropTable("server_groups")
 	}
 	return nil
 }

@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -83,10 +81,10 @@ func (e *Engine) checkDueMonitors(ctx context.Context) {
 	now := time.Now().UTC()
 	for i := range monitors {
 		m := monitors[i]
-		if m.Type == "heartbeat" {
+		if m.Source == "client" {
 			continue
 		}
-		interval := time.Duration(max(m.IntervalSeconds, 10)) * time.Second
+		const interval = 10 * time.Second
 		if m.LastCheckedAt != nil && now.Sub(*m.LastCheckedAt) < interval-time.Second {
 			continue
 		}
@@ -100,8 +98,7 @@ func (e *Engine) checkDueMonitors(ctx context.Context) {
 }
 
 func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
-	timeout := time.Duration(max(m.TimeoutMs, 1000)) * time.Millisecond
-	probeCtx, cancel := context.WithTimeout(ctx, timeout)
+	probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 
 	start := time.Now()
@@ -109,20 +106,39 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 	elapsedMs := time.Since(start).Milliseconds()
 
 	now := time.Now().UTC()
+	if !ok {
+		elapsedMs = 0
+	}
+	RecordProbeResult(ctx, e.db, e.records, m, ok, code, elapsedMs, shortReason, fullReason, now)
+}
+
+// RecordProbeResult persists one probe check, handles UP/DOWN transitions, and triggers notifications.
+func RecordProbeResult(
+	ctx context.Context,
+	db *gorm.DB,
+	records *archive.RecordStore,
+	m model.Monitor,
+	ok bool,
+	code int,
+	elapsedMs int64,
+	shortReason string,
+	fullReason string,
+	now time.Time,
+) {
 	status := "up"
 	if !ok {
 		status = "down"
 		elapsedMs = 0
 	}
 
-	recordDB, recErr := e.records.ForTime(now)
+	recordDB, recErr := records.ForTime(now)
 	if recErr != nil {
 		log.Printf("open yearly record db error: %v", recErr)
 		return
 	}
 
 	check := model.MonitorCheck{
-		MonitorID:      m.ID,
+		ServerID:       m.ID,
 		Status:         status,
 		StatusCode:     code,
 		ResponseTimeMs: elapsedMs,
@@ -140,9 +156,9 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 		if m.Status == "down" {
 			updates["status"] = "up"
 			updates["consecutive_failures"] = 0
-			e.resolveLatestDownEvent(ctx, recordDB, m, now)
+			resolveLatestDownEvent(ctx, recordDB, m, now)
 			_ = recordDB.WithContext(ctx).Create(&model.MonitorEvent{
-				MonitorID:   m.ID,
+				ServerID:    m.ID,
 				MonitorName: m.Name,
 				Status:      "up",
 				ReasonCode:  fmt.Sprintf("%d", code),
@@ -150,19 +166,17 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 				ReasonFull:  fullReason,
 				StartedAt:   now,
 			}).Error
-			e.dispatchNotifications(ctx, m, "up", fmt.Sprintf("%d", code), shortReason, fullReason, now)
+			dispatchNotifications(ctx, db, m, "up", fmt.Sprintf("%d", code), shortReason, fullReason, now)
 		} else if m.ConsecutiveFailures > 0 {
 			updates["consecutive_failures"] = 0
 		}
 	} else {
 		failures := m.ConsecutiveFailures + 1
 		updates["consecutive_failures"] = failures
-		// Immediate DOWN when failures >= 1 (Retries defaults to 1)
-		threshold := max(m.Retries, 1)
-		if m.Status != "down" && failures >= threshold {
+		if m.Status != "down" && failures >= 1 {
 			updates["status"] = "down"
 			_ = recordDB.WithContext(ctx).Create(&model.MonitorEvent{
-				MonitorID:   m.ID,
+				ServerID:    m.ID,
 				MonitorName: m.Name,
 				Status:      "down",
 				ReasonCode:  fmt.Sprintf("%d", code),
@@ -170,16 +184,16 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 				ReasonFull:  fullReason,
 				StartedAt:   now,
 			}).Error
-			e.dispatchNotifications(ctx, m, "down", fmt.Sprintf("%d", code), shortReason, fullReason, now)
+			dispatchNotifications(ctx, db, m, "down", fmt.Sprintf("%d", code), shortReason, fullReason, now)
 		}
 	}
 
-	_ = e.db.WithContext(ctx).Model(&model.Monitor{}).Where("id = ?", m.ID).Updates(updates).Error
+	_ = db.WithContext(ctx).Model(&model.Monitor{}).Where("id = ?", m.ID).Updates(updates).Error
 }
 
-func (e *Engine) dispatchNotifications(ctx context.Context, m model.Monitor, status, code, shortReason, fullReason string, now time.Time) {
+func dispatchNotifications(ctx context.Context, db *gorm.DB, m model.Monitor, status, code, shortReason, fullReason string, now time.Time) {
 	var channels []notifModel.NotificationChannel
-	if err := e.db.WithContext(ctx).Where("is_active = ?", true).Find(&channels).Error; err != nil {
+	if err := db.WithContext(ctx).Where("is_active = ?", true).Find(&channels).Error; err != nil {
 		return
 	}
 	payload := notifier.EventPayload{
@@ -201,10 +215,10 @@ func (e *Engine) dispatchNotifications(ctx context.Context, m model.Monitor, sta
 	}
 }
 
-func (e *Engine) resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, m model.Monitor, now time.Time) {
+func resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, m model.Monitor, now time.Time) {
 	var ev model.MonitorEvent
 	if err := recordDB.WithContext(ctx).
-		Where("monitor_id = ? AND status = ? AND resolved_at IS NULL", m.ID, "down").
+		Where("server_id = ? AND status = ? AND resolved_at IS NULL", m.ID, "down").
 		Order("started_at DESC").
 		First(&ev).Error; err == nil {
 		dur := int64(now.Sub(ev.StartedAt).Seconds())
@@ -219,62 +233,20 @@ func (e *Engine) resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, 
 }
 
 func (e *Engine) runProbe(ctx context.Context, m model.Monitor) (bool, int, string, string) {
-	switch m.Type {
-	case "tcp":
-		var d net.Dialer
-		conn, err := d.DialContext(ctx, "tcp", m.Target)
-		if err != nil {
-			return false, 0, "Connection Failed", "TCP connection failed or timed out."
-		}
-		_ = conn.Close()
-		return true, 200, "OK", "TCP connection established."
-
-	case "dns":
-		addrs, err := net.DefaultResolver.LookupHost(ctx, m.Target)
-		if err != nil || len(addrs) == 0 {
-			return false, 53, "DNS Error", "DNS lookup failed."
-		}
-		return true, 200, "OK", fmt.Sprintf("Resolved %d record(s).", len(addrs))
-
-	case "ping":
-		host := m.Target
-		if !strings.Contains(host, ":") {
-			host += ":80"
-		}
-		var d net.Dialer
-		conn, err := d.DialContext(ctx, "tcp", host)
-		if err != nil {
-			return false, 0, "Ping Timeout", "Ping request timed out."
-		}
-		_ = conn.Close()
-		return true, 200, "OK", "Host reachable."
-
-	default: // http
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.Target, nil)
-		if err != nil {
-			return false, 0, "Invalid URL", "Invalid monitor URL configuration."
-		}
-		req.Header.Set("User-Agent", "Lifetime-Uptime-Monitor/1.0")
-		resp, err := e.client.Do(req)
-		if err != nil {
-			return false, 0, "Connection Timeout", "Connection timed out or service unreachable."
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		expected := m.ExpectedStatus
-		if expected == 0 {
-			expected = 200
-		}
-		if resp.StatusCode != expected && (resp.StatusCode < 200 || resp.StatusCode >= 400) {
-			return false, resp.StatusCode, http.StatusText(resp.StatusCode), fmt.Sprintf("Unexpected HTTP status %d", resp.StatusCode)
-		}
-
-		if m.Keyword != "" {
-			body, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-			if !strings.Contains(string(body), m.Keyword) {
-				return false, resp.StatusCode, "Keyword Missing", fmt.Sprintf("Expected keyword %q not found in response", m.Keyword)
-			}
-		}
-		return true, resp.StatusCode, "OK", "Standard response for successful HTTP requests."
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.Target, nil)
+	if err != nil {
+		return false, 0, "Invalid URL", "Invalid monitor URL configuration."
 	}
+	req.Header.Set("User-Agent", "Lifetime-Uptime-Monitor/1.0")
+	resp, err := e.client.Do(req)
+	if err != nil {
+		return false, 0, "Connection Timeout", "Connection timed out or service unreachable."
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+		return false, resp.StatusCode, http.StatusText(resp.StatusCode), fmt.Sprintf("Unexpected HTTP status %d", resp.StatusCode)
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	return true, resp.StatusCode, "OK", "Standard response for successful HTTP requests."
 }

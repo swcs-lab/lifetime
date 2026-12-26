@@ -134,11 +134,7 @@ function cellColor(ratio?: DailyRatio): string {
               class="appearance-none w-full pl-3.5 pr-9 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
               @change="onMonitorChange"
             >
-              <option
-                v-for="m in calendarData?.monitors"
-                :key="m.id"
-                :value="m.uuid || String(m.id)"
-              >
+              <option v-for="m in calendarData?.monitors" :key="m.id" :value="m.id">
                 {{ m.name }}
               </option>
             </select>

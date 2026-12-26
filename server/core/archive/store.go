@@ -84,6 +84,13 @@ func (s *RecordStore) ForYear(year int) (*gorm.DB, error) {
 		sqlDB.SetMaxOpenConns(1)
 	}
 
+	if db.Migrator().HasColumn(&model.MonitorCheck{}, "monitor_id") && !db.Migrator().HasColumn(&model.MonitorCheck{}, "server_id") {
+		_ = db.Migrator().RenameColumn(&model.MonitorCheck{}, "monitor_id", "server_id")
+	}
+	if db.Migrator().HasColumn(&model.MonitorEvent{}, "monitor_id") && !db.Migrator().HasColumn(&model.MonitorEvent{}, "server_id") {
+		_ = db.Migrator().RenameColumn(&model.MonitorEvent{}, "monitor_id", "server_id")
+	}
+
 	if err := db.AutoMigrate(&model.MonitorCheck{}, &model.MonitorEvent{}); err != nil {
 		return nil, fmt.Errorf("migrate yearly record db %d: %w", year, err)
 	}

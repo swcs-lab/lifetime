@@ -8,12 +8,14 @@ import { calendarRoutes } from '@/views/public/calendar/router'
 import { detailRoutes } from '@/views/public/detail/router'
 import { historyRoutes } from '@/views/public/history/router'
 import { homeRoutes } from '@/views/public/home/router'
+import { integrationRoutes } from '@/views/public/integration/router'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     ...homeRoutes,
     ...historyRoutes,
+    ...integrationRoutes,
     ...authRoutes,
     ...appRoutes,
     ...calendarRoutes,
@@ -63,10 +65,12 @@ router.afterEach(async (to) => {
   const sectionMap: Record<string, string> = {
     'status-history': 'History',
     'status-calendar': 'Calendar',
+    'status-integration': 'Integration',
     'auth-login': 'Sign In',
     'app-dashboard': 'Dashboard',
     'app-analytics': 'Analytics',
     'app-servers': 'Servers',
+    'app-api-keys': 'API Keys',
     'app-reports': 'Reports',
     'app-notifications': 'Notifications',
     'app-backup': 'Backup',

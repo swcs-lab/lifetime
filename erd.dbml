@@ -7,26 +7,20 @@ Project lifetime {
 // Master & Config Database: storage/database.db
 // ==========================================
 
-Table server_groups {
-  id integer [pk, increment]
+Table groups {
+  id varchar(36) [pk, note: 'UUIDv7']
   name varchar(100) [not null]
   created_at datetime
   updated_at datetime
 }
 
-Table monitors {
-  id integer [pk, increment]
-  uuid varchar(36) [not null, unique, note: 'UUIDv7 public identifier']
-  group_id integer [not null, ref: > server_groups.id]
+Table servers {
+  id varchar(36) [pk, note: 'UUIDv7']
+  group_id varchar(36) [not null, ref: > groups.id]
   name varchar(120) [not null]
-  type varchar(20) [not null, default: 'http']
   target varchar(500) [not null]
-  interval_seconds integer [not null, default: 10]
-  timeout_ms integer [not null, default: 8000]
-  retries integer [not null, default: 1]
-  expected_status integer [not null, default: 200]
-  keyword varchar(255)
-  group_name varchar(100)
+  source varchar(20) [not null, default: 'ping', note: 'ping | client']
+  api_key_id varchar(36) [ref: > api_keys.id]
   status varchar(20) [not null, default: 'up']
   consecutive_failures integer [not null, default: 0]
   is_active boolean [not null, default: true]
@@ -34,6 +28,15 @@ Table monitors {
   last_response_time_ms integer [not null, default: 0]
   created_at datetime
   updated_at datetime
+}
+
+Table api_keys {
+  id varchar(36) [pk, note: 'UUIDv7']
+  name varchar(120) [not null]
+  key_prefix varchar(24) [not null]
+  key_hash varchar(64) [not null, unique]
+  last_used_at datetime
+  created_at datetime
 }
 
 Table announcements {
@@ -67,7 +70,7 @@ Table settings {
 
 Table monitor_checks {
   id integer [pk, increment]
-  monitor_id integer [not null, ref: > monitors.id]
+  server_id varchar(36) [not null, ref: > servers.id]
   status varchar(10) [not null]
   status_code integer [not null, default: 0]
   response_time_ms integer [not null, default: 0]
@@ -75,13 +78,13 @@ Table monitor_checks {
   checked_at datetime [not null]
 
   indexes {
-    (monitor_id, checked_at) [name: 'idx_monitor_checked']
+    (server_id, checked_at) [name: 'idx_server_checked']
   }
 }
 
 Table monitor_events {
   id integer [pk, increment]
-  monitor_id integer [not null, ref: > monitors.id]
+  server_id varchar(36) [not null, ref: > servers.id]
   monitor_name varchar(120)
   status varchar(20) [not null]
   reason_code varchar(32)
@@ -93,16 +96,18 @@ Table monitor_events {
 }
 
 TableGroup "Database Utama (database.db)" [color: #10B981] {
-  server_groups
-  monitors
+  groups
+  servers
+  api_keys
   announcements
   notification_channels
   settings
 
   Note: '''
   Tabel master & konfigurasi utama di storage/database.db.
-  - **server_groups**: Grup server untuk mengelompokkan monitor
-  - **monitors**: Konfigurasi target URL & status realtime terakhir
+  - **groups**: Grup server (UUIDv7)
+  - **servers**: Daftar server (UUIDv7, source: ping | client)
+  - **api_keys**: API Key untuk autentikasi client SSE & integration
   - **announcements**: Pengumuman status publik
   - **notification_channels**: Channel notifikasi (Discord, Telegram, Webhook)
   - **settings**: Pengaturan aplikasi, password admin, & konfigurasi TOTP
