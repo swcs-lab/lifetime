@@ -89,8 +89,20 @@ def build_release_notes(version: str, prev_tag: str | None, buckets: dict[str, l
     return "\n".join(lines).rstrip() + "\n"
 
 
+RAW_BASE_URL = "https://raw.githubusercontent.com/swcs-lab/lifetime/main"
+RELATIVE_MD_IMG_RE = re.compile(r"(!\[[^\]]*\]\()(?!(?:https?:|data:|//|#))\.?/?([^)\s]+)(\))")
+RELATIVE_HTML_IMG_RE = re.compile(r'(<img\b[^>]*\bsrc=["\'])(?!(?:https?:|data:|//|#))\.?/?([^"\']+)(["\'])', re.IGNORECASE)
+
+
+def rewrite_relative_images(markdown: str) -> str:
+    markdown = RELATIVE_MD_IMG_RE.sub(rf"\1{RAW_BASE_URL}/\2\3", markdown)
+    markdown = RELATIVE_HTML_IMG_RE.sub(rf"\1{RAW_BASE_URL}/\2\3", markdown)
+    return markdown
+
+
 def build_dockerhub_overview(readme_path: Path, release_notes: str) -> str:
     readme = readme_path.read_text(encoding="utf-8").strip() if readme_path.exists() else "# Lifetime"
+    readme = rewrite_relative_images(readme)
     section = f"{readme}\n\n---\n\n## Changelog\n\n{release_notes}".strip() + "\n"
     if len(section) > DOCKERHUB_MAX_LEN:
         budget = DOCKERHUB_MAX_LEN - len(release_notes) - 40
