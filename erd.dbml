@@ -34,6 +34,7 @@ Table api_keys {
   id varchar(36) [pk, note: 'UUIDv7']
   name varchar(120) [not null]
   key_prefix varchar(24) [not null]
+  key_value varchar(128)
   key_hash varchar(64) [not null, unique]
   last_used_at datetime
   created_at datetime
