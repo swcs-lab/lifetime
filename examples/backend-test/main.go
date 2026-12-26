@@ -4,10 +4,16 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 	"time"
 )
 
 func main() {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "5050"
+	}
+
 	mux := http.NewServeMux()
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -23,12 +29,12 @@ func main() {
 	mux.HandleFunc("/health", handler)
 
 	srv := &http.Server{
-		Addr:              ":5000",
+		Addr:              ":" + port,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	log.Println("Example test backend listening on http://127.0.0.1:5000 (Ctrl+C to simulate DOWN)")
+	log.Printf("Example test backend listening on http://127.0.0.1:%s (Ctrl+C to simulate DOWN)", port)
 	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
