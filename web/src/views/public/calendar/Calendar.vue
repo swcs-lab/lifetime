@@ -7,6 +7,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import { fetchMonitorCalendar, type DailyRatio } from '@/services/status.service'
 
 const route = useRoute()
@@ -14,11 +15,12 @@ const router = useRouter()
 const monitorId = computed(() => String(route.params.id))
 
 const monthOffset = ref(0)
+const selectedYear = ref(new Date().getUTCFullYear())
 const hoveredCellKey = ref<string | null>(null)
 
 const { data: calendarData, isPending } = useQuery({
-  key: () => ['public-monitor-calendar', monitorId.value],
-  query: () => fetchMonitorCalendar(monitorId.value, 365),
+  key: () => ['public-monitor-calendar', monitorId.value, selectedYear.value],
+  query: () => fetchMonitorCalendar(monitorId.value, 365, selectedYear.value),
 })
 
 interface MonthGrid {
@@ -39,10 +41,10 @@ const ratioMap = computed(() => {
 const months = computed<MonthGrid[]>(() => {
   const list: MonthGrid[] = []
   const now = new Date()
+  const baseYear = selectedYear.value
+  const baseMonth = baseYear < now.getUTCFullYear() ? 11 : now.getUTCMonth()
   for (let i = 2; i >= 0; i--) {
-    const d = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (monthOffset.value * 3 + i), 1),
-    )
+    const d = new Date(Date.UTC(baseYear, baseMonth - (monthOffset.value * 3 + i), 1))
     const year = d.getUTCFullYear()
     const month = d.getUTCMonth()
     const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
@@ -127,7 +129,8 @@ function cellColor(ratio?: DailyRatio): string {
             />
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <YearSelect v-model="selectedYear" />
             <button
               type="button"
               class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white cursor-pointer"

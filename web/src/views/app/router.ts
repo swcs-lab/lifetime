@@ -33,6 +33,11 @@ export const appRoutes: RouteRecordRaw[] = [
         component: () => import('@/views/app/notifications/Notifications.vue'),
       },
       {
+        path: 'backup',
+        name: 'app-backup',
+        component: () => import('@/views/app/backup/Backup.vue'),
+      },
+      {
         path: 'settings',
         name: 'app-settings',
         component: () => import('@/views/app/settings/Settings.vue'),

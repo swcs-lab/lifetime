@@ -141,6 +141,11 @@ function envelope<T extends z.ZodTypeAny>(dataSchema: T) {
   })
 }
 
+const AvailableYearsSchema = z.object({
+  current_year: z.number(),
+  years: z.array(z.number()),
+})
+
 export type DailyRatio = z.infer<typeof DailyRatioSchema>
 export type PublicMonitorSummary = z.infer<typeof PublicMonitorSummarySchema>
 export type PublicStatusOverview = z.infer<typeof PublicStatusOverviewSchema>
@@ -148,10 +153,22 @@ export type PublicMonitorDetail = z.infer<typeof PublicMonitorDetailSchema>
 export type PublicMonitorCalendar = z.infer<typeof PublicMonitorCalendarSchema>
 export type PublicEventItem = z.infer<typeof PublicEventItemSchema>
 export type PublicEventFeed = z.infer<typeof PublicEventFeedSchema>
+export type AvailableYears = z.infer<typeof AvailableYearsSchema>
 
-export async function fetchMonitorList(page = 1, limit = 20): Promise<PublicStatusOverview> {
+export async function fetchAvailableYears(): Promise<AvailableYears> {
+  const res = await parseResponse(http.get('public/years').json(), envelope(AvailableYearsSchema))
+  return res.data
+}
+
+export async function fetchMonitorList(
+  page = 1,
+  limit = 20,
+  year?: number,
+): Promise<PublicStatusOverview> {
+  const searchParams: Record<string, string | number> = { page, limit }
+  if (year) searchParams.year = year
   const res = await parseResponse(
-    http.get('public/monitors', { searchParams: { page, limit } }).json(),
+    http.get('public/monitors', { searchParams }).json(),
     envelope(PublicStatusOverviewSchema),
   )
   return res.data
@@ -161,9 +178,12 @@ export async function fetchMonitorDetail(
   id: number | string,
   page = 1,
   limit = 10,
+  year?: number,
 ): Promise<PublicMonitorDetail> {
+  const searchParams: Record<string, string | number> = { page, limit }
+  if (year) searchParams.year = year
   const res = await parseResponse(
-    http.get(`public/monitors/${id}`, { searchParams: { page, limit } }).json(),
+    http.get(`public/monitors/${id}`, { searchParams }).json(),
     envelope(PublicMonitorDetailSchema),
   )
   return res.data
@@ -171,19 +191,27 @@ export async function fetchMonitorDetail(
 
 export async function fetchMonitorCalendar(
   id: number | string,
-  days = 180,
+  days = 365,
+  year?: number,
 ): Promise<PublicMonitorCalendar> {
+  const searchParams: Record<string, string | number> = { days }
+  if (year) searchParams.year = year
   const res = await parseResponse(
-    http.get(`public/monitors/${id}/calendar`, { searchParams: { days } }).json(),
+    http.get(`public/monitors/${id}/calendar`, { searchParams }).json(),
     envelope(PublicMonitorCalendarSchema),
   )
   return res.data
 }
 
-export async function fetchEventFeed(from?: string, to?: string): Promise<PublicEventFeed> {
-  const searchParams: Record<string, string> = {}
+export async function fetchEventFeed(
+  from?: string,
+  to?: string,
+  year?: number,
+): Promise<PublicEventFeed> {
+  const searchParams: Record<string, string | number> = {}
   if (from) searchParams.from = from
   if (to) searchParams.to = to
+  if (year) searchParams.year = year
   const res = await parseResponse(
     http.get('public/events', { searchParams }).json(),
     envelope(PublicEventFeedSchema),

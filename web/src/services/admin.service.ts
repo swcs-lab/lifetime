@@ -30,9 +30,18 @@ const NotificationChannelSchema = z.object({
   created_at: z.string(),
 })
 
+const BackupFileSchema = z.object({
+  name: z.string(),
+  kind: z.string(),
+  size_bytes: z.number(),
+  size_human: z.string(),
+  modified_at: z.string(),
+})
+
 export type AdminMonitor = z.infer<typeof MonitorSchema>
 export type ServerGroup = z.infer<typeof ServerGroupSchema>
 export type NotificationChannel = z.infer<typeof NotificationChannelSchema>
+export type BackupFile = z.infer<typeof BackupFileSchema>
 
 export interface MonitorPayload {
   group_id: number
@@ -162,4 +171,19 @@ export async function testNotification(id: number): Promise<void> {
 
 export async function updateSiteSettings(siteTitle: string): Promise<void> {
   await http.put('settings', { json: { site_title: siteTitle } }).json()
+}
+
+export async function listBackups(): Promise<BackupFile[]> {
+  const res = await parseResponse(http.get('backups').json(), envelope(z.array(BackupFileSchema)))
+  return res.data
+}
+
+export async function downloadBackupFile(filename: string): Promise<void> {
+  const blob = await http.get(`backups/${encodeURIComponent(filename)}/download`).blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
 }

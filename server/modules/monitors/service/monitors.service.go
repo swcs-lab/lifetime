@@ -8,26 +8,58 @@ import (
 
 	"gorm.io/gorm"
 
+	"lifetime/server/core/archive"
 	"lifetime/server/modules/monitors/model"
 )
 
-// Service handles monitor CRUD and public status page aggregations.
+// Service handles monitor CRUD (database.db) and year-partitioned record aggregations (<year>.db).
 type Service struct {
-	db *gorm.DB
+	db      *gorm.DB
+	records *archive.RecordStore
 }
 
-// New creates a new monitor service.
-func New(db *gorm.DB) *Service {
-	return &Service{db: db}
+// New creates a new monitor service backed by master DB and yearly RecordStore.
+func New(db *gorm.DB, records *archive.RecordStore) *Service {
+	return &Service{db: db, records: records}
 }
 
-// GetPublicMonitorList returns the `/` status overview matching UptimeRobot's public status page schema.
-func (s *Service) GetPublicMonitorList(ctx context.Context, page, limit int) (*model.PublicStatusOverview, error) {
+// GetAvailableYears returns the current year and all available <year>.db archive years.
+func (s *Service) GetAvailableYears() (int, []int) {
+	return time.Now().UTC().Year(), s.records.ListAvailableYears()
+}
+
+func (s *Service) resolveRecordDB(year int) (*gorm.DB, int, error) {
+	current := time.Now().UTC().Year()
+	if year <= 0 {
+		year = current
+	}
+	if !s.records.YearExists(year) {
+		return nil, year, fmt.Errorf("no records for year %d", year)
+	}
+	recDB, err := s.records.ForYear(year)
+	return recDB, year, err
+}
+
+func referenceTimeForYear(year int) time.Time {
+	now := time.Now().UTC()
+	if year == now.Year() {
+		return now
+	}
+	return time.Date(year, time.December, 31, 23, 59, 59, 0, time.UTC)
+}
+
+// GetPublicMonitorList returns the `/` status overview for the requested year.
+func (s *Service) GetPublicMonitorList(ctx context.Context, year, page, limit int) (*model.PublicStatusOverview, error) {
 	if page < 1 {
 		page = 1
 	}
 	if limit < 1 || limit > 100 {
 		limit = 20
+	}
+
+	recDB, resolvedYear, err := s.resolveRecordDB(year)
+	if err != nil {
+		return nil, err
 	}
 
 	var allMonitors []model.Monitor
@@ -62,10 +94,10 @@ func (s *Service) GetPublicMonitorList(ctx context.Context, page, limit int) (*m
 	endIdx := min(startIdx+limit, totalCount)
 	paged := allMonitors[startIdx:endIdx]
 
-	now := time.Now().UTC()
+	refNow := referenceTimeForYear(resolvedYear)
 	summaries := make([]model.PublicMonitorSummary, 0, len(paged))
 	for i := range paged {
-		summaries = append(summaries, s.buildMonitorSummary(ctx, paged[i], now, 90))
+		summaries = append(summaries, s.buildMonitorSummary(ctx, recDB, paged[i], refNow, 90))
 	}
 
 	return &model.PublicStatusOverview{
@@ -75,21 +107,26 @@ func (s *Service) GetPublicMonitorList(ctx context.Context, page, limit int) (*m
 		UpCount:        upCount,
 		PausedCount:    pausedCount,
 		TotalCount:     totalCount,
-		LatestDowntime: s.findLatestDowntime(ctx, 0),
-		OverallUptime:  s.computeOverallUptime(ctx, 0, now),
-		OverallLatency: s.computeOverallLatency(ctx, 0, now),
+		LatestDowntime: s.findLatestDowntime(ctx, recDB, 0),
+		OverallUptime:  s.computeOverallUptime(ctx, recDB, 0, refNow),
+		OverallLatency: s.computeOverallLatency(ctx, recDB, 0, refNow),
 		Monitors:       summaries,
 		Page:           page,
 		Limit:          limit,
 		TotalPages:     totalPages,
-		UpdatedAt:      now.Format(time.RFC3339),
+		UpdatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}, nil
 }
 
-// GetPublicMonitorDetail returns `/:id` data (90-day uptime, overall stats, response time chart, and paginated events).
-func (s *Service) GetPublicMonitorDetail(ctx context.Context, monitorID uint, eventPage, eventLimit int) (*model.PublicMonitorDetail, error) {
+// GetPublicMonitorDetail returns `/:id` data for the requested year.
+func (s *Service) GetPublicMonitorDetail(ctx context.Context, year int, monitorID uint, eventPage, eventLimit int) (*model.PublicMonitorDetail, error) {
 	var m model.Monitor
 	if err := s.db.WithContext(ctx).First(&m, monitorID).Error; err != nil {
+		return nil, err
+	}
+
+	recDB, resolvedYear, err := s.resolveRecordDB(year)
+	if err != nil {
 		return nil, err
 	}
 
@@ -100,13 +137,13 @@ func (s *Service) GetPublicMonitorDetail(ctx context.Context, monitorID uint, ev
 		eventLimit = 10
 	}
 
-	now := time.Now().UTC()
-	summary := s.buildMonitorSummary(ctx, m, now, 90)
-	rtSummary := s.buildResponseTimeSummary(ctx, m.ID, now)
+	refNow := referenceTimeForYear(resolvedYear)
+	summary := s.buildMonitorSummary(ctx, recDB, m, refNow, 90)
+	rtSummary := s.buildResponseTimeSummary(ctx, recDB, m.ID, refNow)
 
 	var events []model.MonitorEvent
 	offset := (eventPage - 1) * eventLimit
-	if err := s.db.WithContext(ctx).
+	if err := recDB.WithContext(ctx).
 		Where("monitor_id = ?", m.ID).
 		Order("started_at DESC").
 		Offset(offset).
@@ -128,19 +165,19 @@ func (s *Service) GetPublicMonitorDetail(ctx context.Context, monitorID uint, ev
 	return &model.PublicMonitorDetail{
 		Title:          s.getSiteTitle(ctx),
 		Monitor:        summary,
-		OverallUptime:  s.computeOverallUptime(ctx, m.ID, now),
+		OverallUptime:  s.computeOverallUptime(ctx, recDB, m.ID, refNow),
 		ResponseTime:   rtSummary,
 		Events:         items,
 		HasMoreEvents:  hasMore,
-		LatestDowntime: s.findLatestDowntime(ctx, m.ID),
-		UpdatedAt:      now.Format(time.RFC3339),
+		LatestDowntime: s.findLatestDowntime(ctx, recDB, m.ID),
+		UpdatedAt:      time.Now().UTC().Format(time.RFC3339),
 	}, nil
 }
 
-// GetPublicMonitorCalendar returns daily ratios across the requested number of days (default 365) and all monitor choices.
-func (s *Service) GetPublicMonitorCalendar(ctx context.Context, monitorID uint, days int) (map[string]any, error) {
+// GetPublicMonitorCalendar returns daily ratios across the requested number of days for the selected year.
+func (s *Service) GetPublicMonitorCalendar(ctx context.Context, year int, monitorID uint, days int) (map[string]any, error) {
 	if days <= 0 || days > 366 {
-		days = 180
+		days = 365
 	}
 
 	var m model.Monitor
@@ -148,13 +185,19 @@ func (s *Service) GetPublicMonitorCalendar(ctx context.Context, monitorID uint, 
 		return nil, err
 	}
 
+	recDB, resolvedYear, err := s.resolveRecordDB(year)
+	if err != nil {
+		return nil, err
+	}
+
 	var all []model.Monitor
 	_ = s.db.WithContext(ctx).Select("id", "name", "status").Order("id ASC").Find(&all).Error
 
-	now := time.Now().UTC()
-	ratios := s.computeDailyRatios(ctx, m.ID, now, days)
+	refNow := referenceTimeForYear(resolvedYear)
+	ratios := s.computeDailyRatios(ctx, recDB, m.ID, refNow, days)
 
 	return map[string]any{
+		"year": resolvedYear,
 		"monitor": map[string]any{
 			"id":     m.ID,
 			"name":   m.Name,
@@ -165,8 +208,13 @@ func (s *Service) GetPublicMonitorCalendar(ctx context.Context, monitorID uint, 
 	}, nil
 }
 
-// GetPublicEventFeed returns announcements and incident events within [from, to] for `/history` and `#announcements`.
-func (s *Service) GetPublicEventFeed(ctx context.Context, from, to time.Time) (map[string]any, error) {
+// GetPublicEventFeed returns announcements (database.db) and incident events (<year>.db) within [from, to].
+func (s *Service) GetPublicEventFeed(ctx context.Context, year int, from, to time.Time) (map[string]any, error) {
+	recDB, resolvedYear, err := s.resolveRecordDB(year)
+	if err != nil {
+		return nil, err
+	}
+
 	var announcements []model.Announcement
 	if err := s.db.WithContext(ctx).
 		Where("created_at BETWEEN ? AND ?", from, to).
@@ -176,7 +224,7 @@ func (s *Service) GetPublicEventFeed(ctx context.Context, from, to time.Time) (m
 	}
 
 	var events []model.MonitorEvent
-	if err := s.db.WithContext(ctx).
+	if err := recDB.WithContext(ctx).
 		Where("started_at BETWEEN ? AND ?", from, to).
 		Order("started_at DESC").
 		Limit(100).
@@ -190,6 +238,7 @@ func (s *Service) GetPublicEventFeed(ctx context.Context, from, to time.Time) (m
 	}
 
 	return map[string]any{
+		"year":          resolvedYear,
 		"announcements": announcements,
 		"events":        items,
 		"meta": map[string]any{
@@ -202,7 +251,7 @@ func (s *Service) GetPublicEventFeed(ctx context.Context, from, to time.Time) (m
 	}, nil
 }
 
-// CreateMonitor creates a new HTTP monitor under the given ServerGroup.
+// CreateMonitor creates a new HTTP monitor under the given ServerGroup with 10s interval and 1-retry immediate DOWN.
 func (s *Service) CreateMonitor(ctx context.Context, req model.CreateMonitorRequest) (*model.Monitor, error) {
 	var grp model.ServerGroup
 	if err := s.db.WithContext(ctx).First(&grp, req.GroupID).Error; err != nil {
@@ -214,9 +263,9 @@ func (s *Service) CreateMonitor(ctx context.Context, req model.CreateMonitorRequ
 		Name:            req.Name,
 		Type:            "http",
 		Target:          req.Target,
-		IntervalSeconds: 60,
-		TimeoutMs:       10000,
-		Retries:         2,
+		IntervalSeconds: 10,
+		TimeoutMs:       8000,
+		Retries:         1,
 		ExpectedStatus:  200,
 		GroupName:       grp.Name,
 		Status:          "up",
@@ -320,10 +369,14 @@ func (s *Service) TogglePause(ctx context.Context, id uint) (*model.Monitor, err
 	return &m, nil
 }
 
-// DeleteMonitor removes a monitor and its checks/events.
+// DeleteMonitor removes a monitor and its checks/events across all yearly record DBs.
 func (s *Service) DeleteMonitor(ctx context.Context, id uint) error {
-	_ = s.db.WithContext(ctx).Where("monitor_id = ?", id).Delete(&model.MonitorCheck{}).Error
-	_ = s.db.WithContext(ctx).Where("monitor_id = ?", id).Delete(&model.MonitorEvent{}).Error
+	for _, y := range s.records.ListAvailableYears() {
+		if recDB, err := s.records.ForYear(y); err == nil {
+			_ = recDB.WithContext(ctx).Where("monitor_id = ?", id).Delete(&model.MonitorCheck{}).Error
+			_ = recDB.WithContext(ctx).Where("monitor_id = ?", id).Delete(&model.MonitorEvent{}).Error
+		}
+	}
 	return s.db.WithContext(ctx).Delete(&model.Monitor{}, id).Error
 }
 
@@ -336,9 +389,9 @@ func (s *Service) getSiteTitle(ctx context.Context) string {
 	return title
 }
 
-func (s *Service) buildMonitorSummary(ctx context.Context, m model.Monitor, now time.Time, days int) model.PublicMonitorSummary {
-	ratios := s.computeDailyRatios(ctx, m.ID, now, days)
-	uptime := s.computeUptimeWindow(ctx, m.ID, now.AddDate(0, 0, -days), now)
+func (s *Service) buildMonitorSummary(ctx context.Context, recDB *gorm.DB, m model.Monitor, now time.Time, days int) model.PublicMonitorSummary {
+	ratios := s.computeDailyRatios(ctx, recDB, m.ID, now, days)
+	uptime := s.computeUptimeWindow(ctx, recDB, m.ID, now.AddDate(0, 0, -days), now)
 
 	statusClass := "success"
 	switch m.Status {
@@ -348,10 +401,12 @@ func (s *Service) buildMonitorSummary(ctx context.Context, m model.Monitor, now 
 		statusClass = "paused"
 	}
 
-	intervalLabel := "Checked every minute"
+	intervalLabel := "Checked every 10 seconds"
 	if m.IntervalSeconds >= 120 {
 		intervalLabel = fmt.Sprintf("Checked every %d minutes", m.IntervalSeconds/60)
-	} else if m.IntervalSeconds < 60 {
+	} else if m.IntervalSeconds == 60 {
+		intervalLabel = "Checked every minute"
+	} else if m.IntervalSeconds > 0 {
 		intervalLabel = fmt.Sprintf("Checked every %d seconds", m.IntervalSeconds)
 	}
 
@@ -382,10 +437,10 @@ func (s *Service) buildMonitorSummary(ctx context.Context, m model.Monitor, now 
 	}
 }
 
-func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now time.Time, days int) []model.DailyRatio {
+func (s *Service) computeDailyRatios(ctx context.Context, recDB *gorm.DB, monitorID uint, now time.Time, days int) []model.DailyRatio {
 	since := now.AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
 	var checks []model.MonitorCheck
-	_ = s.db.WithContext(ctx).
+	_ = recDB.WithContext(ctx).
 		Select("status, response_time_ms, checked_at").
 		Where("monitor_id = ? AND checked_at >= ?", monitorID, since).
 		Find(&checks).Error
@@ -446,18 +501,18 @@ func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now ti
 	return out
 }
 
-func (s *Service) computeOverallLatency(ctx context.Context, monitorID uint, now time.Time) model.OverallLatency {
+func (s *Service) computeOverallLatency(ctx context.Context, recDB *gorm.DB, monitorID uint, now time.Time) model.OverallLatency {
 	return model.OverallLatency{
-		Last24HoursMs: s.computeLatencyWindow(ctx, monitorID, now.Add(-24*time.Hour), now),
-		Last7DaysMs:   s.computeLatencyWindow(ctx, monitorID, now.AddDate(0, 0, -7), now),
-		Last30DaysMs:  s.computeLatencyWindow(ctx, monitorID, now.AddDate(0, 0, -30), now),
-		Last90DaysMs:  s.computeLatencyWindow(ctx, monitorID, now.AddDate(0, 0, -90), now),
+		Last24HoursMs: s.computeLatencyWindow(ctx, recDB, monitorID, now.Add(-24*time.Hour), now),
+		Last7DaysMs:   s.computeLatencyWindow(ctx, recDB, monitorID, now.AddDate(0, 0, -7), now),
+		Last30DaysMs:  s.computeLatencyWindow(ctx, recDB, monitorID, now.AddDate(0, 0, -30), now),
+		Last90DaysMs:  s.computeLatencyWindow(ctx, recDB, monitorID, now.AddDate(0, 0, -90), now),
 	}
 }
 
-func (s *Service) computeLatencyWindow(ctx context.Context, monitorID uint, from, to time.Time) int64 {
+func (s *Service) computeLatencyWindow(ctx context.Context, recDB *gorm.DB, monitorID uint, from, to time.Time) int64 {
 	var avg float64
-	q := s.db.WithContext(ctx).Model(&model.MonitorCheck{}).
+	q := recDB.WithContext(ctx).Model(&model.MonitorCheck{}).
 		Select("COALESCE(AVG(response_time_ms), 0)").
 		Where("checked_at BETWEEN ? AND ? AND status = ?", from, to, "up")
 	if monitorID > 0 {
@@ -467,19 +522,19 @@ func (s *Service) computeLatencyWindow(ctx context.Context, monitorID uint, from
 	return int64(math.Round(avg))
 }
 
-func (s *Service) computeOverallUptime(ctx context.Context, monitorID uint, now time.Time) model.OverallUptime {
+func (s *Service) computeOverallUptime(ctx context.Context, recDB *gorm.DB, monitorID uint, now time.Time) model.OverallUptime {
 	return model.OverallUptime{
-		Last24Hours: s.computeUptimeWindow(ctx, monitorID, now.Add(-24*time.Hour), now),
-		Last7Days:   s.computeUptimeWindow(ctx, monitorID, now.AddDate(0, 0, -7), now),
-		Last30Days:  s.computeUptimeWindow(ctx, monitorID, now.AddDate(0, 0, -30), now),
-		Last90Days:  s.computeUptimeWindow(ctx, monitorID, now.AddDate(0, 0, -90), now),
+		Last24Hours: s.computeUptimeWindow(ctx, recDB, monitorID, now.Add(-24*time.Hour), now),
+		Last7Days:   s.computeUptimeWindow(ctx, recDB, monitorID, now.AddDate(0, 0, -7), now),
+		Last30Days:  s.computeUptimeWindow(ctx, recDB, monitorID, now.AddDate(0, 0, -30), now),
+		Last90Days:  s.computeUptimeWindow(ctx, recDB, monitorID, now.AddDate(0, 0, -90), now),
 	}
 }
 
-func (s *Service) computeUptimeWindow(ctx context.Context, monitorID uint, from, to time.Time) string {
+func (s *Service) computeUptimeWindow(ctx context.Context, recDB *gorm.DB, monitorID uint, from, to time.Time) string {
 	var total int64
 	var up int64
-	q := s.db.WithContext(ctx).Model(&model.MonitorCheck{}).Where("checked_at BETWEEN ? AND ?", from, to)
+	q := recDB.WithContext(ctx).Model(&model.MonitorCheck{}).Where("checked_at BETWEEN ? AND ?", from, to)
 	if monitorID > 0 {
 		q = q.Where("monitor_id = ?", monitorID)
 	}
@@ -487,7 +542,7 @@ func (s *Service) computeUptimeWindow(ctx context.Context, monitorID uint, from,
 	if total == 0 {
 		return "0.000%"
 	}
-	qUp := s.db.WithContext(ctx).Model(&model.MonitorCheck{}).Where("checked_at BETWEEN ? AND ? AND status = ?", from, to, "up")
+	qUp := recDB.WithContext(ctx).Model(&model.MonitorCheck{}).Where("checked_at BETWEEN ? AND ? AND status = ?", from, to, "up")
 	if monitorID > 0 {
 		qUp = qUp.Where("monitor_id = ?", monitorID)
 	}
@@ -495,10 +550,10 @@ func (s *Service) computeUptimeWindow(ctx context.Context, monitorID uint, from,
 	return fmt.Sprintf("%.3f%%", (float64(up)/float64(total))*100.0)
 }
 
-func (s *Service) buildResponseTimeSummary(ctx context.Context, monitorID uint, now time.Time) model.ResponseTimeSummary {
+func (s *Service) buildResponseTimeSummary(ctx context.Context, recDB *gorm.DB, monitorID uint, now time.Time) model.ResponseTimeSummary {
 	since := now.AddDate(0, 0, -90)
 	var checks []model.MonitorCheck
-	_ = s.db.WithContext(ctx).
+	_ = recDB.WithContext(ctx).
 		Select("response_time_ms", "checked_at").
 		Where("monitor_id = ? AND status = ? AND checked_at >= ?", monitorID, "up", since).
 		Order("checked_at ASC").
@@ -535,9 +590,9 @@ func (s *Service) buildResponseTimeSummary(ctx context.Context, monitorID uint, 
 	}
 }
 
-func (s *Service) findLatestDowntime(ctx context.Context, monitorID uint) *model.LatestDowntime {
+func (s *Service) findLatestDowntime(ctx context.Context, recDB *gorm.DB, monitorID uint) *model.LatestDowntime {
 	var ev model.MonitorEvent
-	q := s.db.WithContext(ctx).Where("status = ?", "down")
+	q := recDB.WithContext(ctx).Where("status = ?", "down")
 	if monitorID > 0 {
 		q = q.Where("monitor_id = ?", monitorID)
 	}
@@ -546,7 +601,7 @@ func (s *Service) findLatestDowntime(ctx context.Context, monitorID uint) *model
 	}
 	return &model.LatestDowntime{
 		MonitorName: ev.MonitorName,
-		RecordedAt:  ev.StartedAt.UTC().Format("January 02, 2006, 15:04"),
+		RecordedAt:  ev.StartedAt.Local().Format("January 02, 2006, 15:04"),
 		Duration:    formatDuration(ev.DurationSeconds),
 	}
 }
@@ -565,7 +620,7 @@ func toPublicEventItem(ev model.MonitorEvent) model.PublicEventItem {
 		MonitorName: ev.MonitorName,
 		Class:       cls,
 		Label:       ev.Status,
-		Date:        ev.StartedAt.UTC().Format("January 02, 2006, 15:04"),
+		Date:        ev.StartedAt.Local().Format("January 02, 2006, 15:04"),
 		DateISO:     ev.StartedAt.UTC().Format(time.RFC3339),
 		Duration:    formatDuration(ev.DurationSeconds),
 		ReasonCode:  ev.ReasonCode,

@@ -1,0 +1,77 @@
+{
+  "version": "4.0.0",
+  "darkMode": true,
+  "gridEnabling": false,
+  "currentViewName": null,
+  "defaultView": {
+    "detailLevel": "All",
+    "relationshipMode": "All",
+    "tablePositions": [
+      {
+        "name": "server_groups",
+        "schemaName": "public",
+        "x": 370.181640625,
+        "y": 354
+      },
+      {
+        "name": "monitors",
+        "schemaName": "public",
+        "x": 829.0234375,
+        "y": 354
+      },
+      {
+        "name": "announcements",
+        "schemaName": "public",
+        "x": 293.2392578125,
+        "y": 12
+      },
+      {
+        "name": "notification_channels",
+        "schemaName": "public",
+        "x": 603.84521484375,
+        "y": 12
+      },
+      {
+        "name": "settings",
+        "schemaName": "public",
+        "x": 12,
+        "y": 12
+      },
+      {
+        "name": "monitor_checks",
+        "schemaName": "public",
+        "x": 917.40478515625,
+        "y": 12
+      },
+      {
+        "name": "monitor_events",
+        "schemaName": "public",
+        "x": 12,
+        "y": 354
+      }
+    ],
+    "tableGroupCollapseStates": [],
+    "stickyNoteLayouts": [],
+    "referencePaths": [
+      {
+        "firstFieldNames": [
+          "id"
+        ],
+        "firstTableName": "server_groups",
+        "firstSchemaName": "public",
+        "firstRelation": "1",
+        "secondFieldNames": [
+          "group_id"
+        ],
+        "secondTableName": "monitors",
+        "secondSchemaName": "public",
+        "secondRelation": "*",
+        "checkPoints": []
+      }
+    ],
+    "elementPositions": [],
+    "groupCollapseStates": [],
+    "linkPaths": []
+  },
+  "views": {}
+}

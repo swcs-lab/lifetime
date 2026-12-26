@@ -19,9 +19,11 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/requestid"
 	"gorm.io/gorm"
 
+	"lifetime/server/core/archive"
 	"lifetime/server/core/realtime"
 	"lifetime/server/core/response"
 	"lifetime/server/modules/auth"
+	"lifetime/server/modules/backups"
 	"lifetime/server/modules/monitors"
 	"lifetime/server/modules/notifications"
 	"lifetime/server/modules/settings"
@@ -41,7 +43,7 @@ type htmlTemplateData struct {
 }
 
 // NewApp configures Fiber v2 routes, /ws/hot-reload, /api/v1 endpoints, and dynamic embedded Vue SPA serving.
-func NewApp(db *gorm.DB, webFS fs.FS, jwtSecret, version string, hotReload bool) *fiber.App {
+func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, version string, hotReload bool) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:               "Lifetime",
 		DisableStartupMessage: true,
@@ -87,8 +89,9 @@ func NewApp(db *gorm.DB, webFS fs.FS, jwtSecret, version string, hotReload bool)
 
 	auth.Routes(v1, db, jwtSecret)
 	settings.Routes(v1, db, jwtSecret)
-	monitors.Routes(v1, db, jwtSecret)
+	monitors.Routes(v1, db, records, jwtSecret)
 	notifications.Routes(v1, db, jwtSecret)
+	backups.Routes(v1, db, records, jwtSecret)
 
 	// Never fall back to SPA index.html for unknown API routes.
 	app.Use("/api/*", func(c *fiber.Ctx) error {

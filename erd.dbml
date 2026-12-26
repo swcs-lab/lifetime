@@ -1,7 +1,11 @@
 Project lifetime {
   database_type: 'SQLite'
-  Note: 'Lifetime (SWCS Foundation) — Lightweight Single-Binary Uptime Monitor (Pure-Go SQLite)'
+  Note: 'Lifetime (SWCS Foundation) — Split Pure-Go SQLite: storage/database.db (master/config) + storage/<YYYY>.db (yearly records)'
 }
+
+// ==========================================
+// Master & Config Database: storage/database.db
+// ==========================================
 
 Table server_groups {
   id integer [pk, increment]
@@ -16,9 +20,9 @@ Table monitors {
   name varchar(120) [not null]
   type varchar(20) [not null, default: 'http']
   target varchar(500) [not null]
-  interval_seconds integer [not null, default: 60]
-  timeout_ms integer [not null, default: 10000]
-  retries integer [not null, default: 2]
+  interval_seconds integer [not null, default: 10]
+  timeout_ms integer [not null, default: 8000]
+  retries integer [not null, default: 1]
   expected_status integer [not null, default: 200]
   keyword varchar(255)
   group_name varchar(100)
@@ -29,29 +33,6 @@ Table monitors {
   last_response_time_ms integer [not null, default: 0]
   created_at datetime
   updated_at datetime
-}
-
-Table monitor_checks {
-  id integer [pk, increment]
-  monitor_id integer [not null, ref: > monitors.id]
-  status varchar(10) [not null]
-  status_code integer [not null, default: 0]
-  response_time_ms integer [not null, default: 0]
-  error_message varchar(255)
-  checked_at datetime [not null]
-}
-
-Table monitor_events {
-  id integer [pk, increment]
-  monitor_id integer [not null, ref: > monitors.id]
-  monitor_name varchar(120)
-  status varchar(20) [not null]
-  reason_code varchar(32)
-  reason_short varchar(120)
-  reason_full varchar(500)
-  duration_seconds integer [not null, default: 0]
-  started_at datetime [not null]
-  resolved_at datetime
 }
 
 Table announcements {
@@ -77,4 +58,35 @@ Table settings {
   key varchar(100) [pk]
   value text [not null]
   updated_at datetime
+}
+
+// ==========================================
+// Yearly Record Databases: storage/<YYYY>.db (e.g. 2026.db, 2027.db)
+// ==========================================
+
+Table monitor_checks {
+  id integer [pk, increment]
+  monitor_id integer [not null]
+  status varchar(10) [not null]
+  status_code integer [not null, default: 0]
+  response_time_ms integer [not null, default: 0]
+  error_message varchar(255)
+  checked_at datetime [not null]
+
+  indexes {
+    (monitor_id, checked_at) [name: 'idx_monitor_checked']
+  }
+}
+
+Table monitor_events {
+  id integer [pk, increment]
+  monitor_id integer [not null]
+  monitor_name varchar(120)
+  status varchar(20) [not null]
+  reason_code varchar(32)
+  reason_short varchar(120)
+  reason_full varchar(500)
+  duration_seconds integer [not null, default: 0]
+  started_at datetime [not null]
+  resolved_at datetime
 }

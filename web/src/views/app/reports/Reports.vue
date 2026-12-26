@@ -3,18 +3,20 @@ defineOptions({ name: 'AppReportsPage' })
 import { useQuery } from '@pinia/colada'
 import { Download } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import { fetchEventFeed, fetchMonitorList } from '@/services/status.service'
 
 const statusFilter = ref<'all' | 'down' | 'up'>('all')
+const selectedYear = ref(new Date().getUTCFullYear())
 
 const { data: feed, isPending } = useQuery({
-  key: () => ['app-reports-feed'],
-  query: () => fetchEventFeed(),
+  key: () => ['app-reports-feed', selectedYear.value],
+  query: () => fetchEventFeed(undefined, undefined, selectedYear.value),
 })
 
 const { data: overview } = useQuery({
-  key: () => ['app-reports-overview'],
-  query: () => fetchMonitorList(1, 50),
+  key: () => ['app-reports-overview', selectedYear.value],
+  query: () => fetchMonitorList(1, 50, selectedYear.value),
 })
 
 const filteredEvents = computed(() => {
@@ -54,14 +56,17 @@ function exportCsv() {
         <p class="text-[13px] text-[#687790]">SLA uptime summary by group and exportable incident logs.</p>
       </div>
 
-      <button
-        type="button"
-        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#131a26] hover:bg-[#1f2937] text-white text-[13px] font-medium cursor-pointer"
-        @click="exportCsv"
-      >
-        <Download class="w-4 h-4" />
-        <span>Export CSV</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <YearSelect v-model="selectedYear" />
+        <button
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#131a26] hover:bg-[#1f2937] text-white text-[13px] font-medium cursor-pointer"
+          @click="exportCsv"
+        >
+          <Download class="w-4 h-4" />
+          <span>Export CSV</span>
+        </button>
+      </div>
     </div>
 
     <!-- SLA Table -->

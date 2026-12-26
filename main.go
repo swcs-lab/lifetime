@@ -9,9 +9,12 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
+	"time"
 
 	"lifetime/server/config"
+	"lifetime/server/core/archive"
 	"lifetime/server/core/monitor"
 	"lifetime/server/router"
 )
@@ -30,19 +33,26 @@ func main() {
 		log.Fatalf("failed to initialize database: %v", err)
 	}
 
+	storageDir := filepath.Dir(cfg.DBPath)
+	records := archive.NewRecordStore(storageDir)
+	if _, err := records.ForTime(time.Now().UTC()); err != nil {
+		log.Fatalf("failed to initialize yearly record database: %v", err)
+	}
+
 	webFS, err := fs.Sub(embeddedFrontend, "web/dist")
 	if err != nil {
 		log.Fatalf("failed to load embedded frontend: %v", err)
 	}
 
 	workerCtx, cancelWorkers := context.WithCancel(context.Background())
-	engine := monitor.NewEngine(db)
+	engine := monitor.NewEngine(db, records)
 	engine.Start(workerCtx)
 
-	app := router.NewApp(db, webFS, cfg.JWTSecret, Version, cfg.HotReload)
+	app := router.NewApp(db, records, webFS, cfg.JWTSecret, Version, cfg.HotReload)
 
 	fmt.Printf("Lifetime v%s (SWCS Foundation)\n", Version)
-	log.Printf("SQLite (Pure Go): %s", cfg.DBPath)
+	log.Printf("Main SQLite (Pure Go): %s", cfg.DBPath)
+	log.Printf("Yearly Records Dir: %s/<year>.db", storageDir)
 	log.Printf("Router: %d endpoints registered", len(app.GetRoutes(true)))
 	log.Printf("Listening on http://127.0.0.1:%s", cfg.Port)
 
@@ -59,6 +69,7 @@ func main() {
 	}
 	cancelWorkers()
 	engine.Wait()
+	records.CloseAll()
 	db.Exec("PRAGMA wal_checkpoint(TRUNCATE);")
 	if sqlDB, dbErr := db.DB(); dbErr == nil {
 		_ = sqlDB.Close()

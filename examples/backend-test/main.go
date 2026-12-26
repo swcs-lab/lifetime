@@ -16,6 +16,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	handler := func(w http.ResponseWriter, r *http.Request) {
+		log.Printf("[HIT] %s %s from %s -> 200 OK", r.Method, r.URL.Path, r.RemoteAddr)
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusOK)
 		_ = json.NewEncoder(w).Encode(map[string]any{

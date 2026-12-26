@@ -9,6 +9,7 @@ import ResponseTimeChart from '@/components/status/ResponseTimeChart.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import UptimeBar90 from '@/components/status/UptimeBar90.vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import { fetchMonitorDetail, type PublicEventItem } from '@/services/status.service'
 import { useStatusStore } from '@/stores/statusStore'
 
@@ -17,12 +18,13 @@ const statusStore = useStatusStore()
 const monitorId = computed(() => String(route.params.id))
 
 const eventPage = ref(1)
+const selectedYear = ref(new Date().getUTCFullYear())
 const loadedEvents = ref<PublicEventItem[]>([])
 
 const { data: detail, isPending, refetch } = useQuery({
-  key: () => ['public-monitor-detail', monitorId.value, eventPage.value],
+  key: () => ['public-monitor-detail', monitorId.value, selectedYear.value, eventPage.value],
   query: async () => {
-    const res = await fetchMonitorDetail(monitorId.value, eventPage.value, 10)
+    const res = await fetchMonitorDetail(monitorId.value, eventPage.value, 10, selectedYear.value)
     if (eventPage.value === 1) {
       loadedEvents.value = res.events
     } else {
@@ -131,13 +133,16 @@ const formattedUpdated = computed(() => {
             Uptime
             <small class="text-[#687790] dark:text-[#94a3b8] font-normal ml-1">Last 90 days</small>
           </h2>
-          <RouterLink
-            :to="`/${monitorId}/calendar`"
-            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white"
-          >
-            <CalendarIcon class="w-4 h-4" />
-            <span>View full history</span>
-          </RouterLink>
+          <div class="flex items-center gap-3">
+            <YearSelect v-model="selectedYear" />
+            <RouterLink
+              :to="`/${monitorId}/calendar`"
+              class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white"
+            >
+              <CalendarIcon class="w-4 h-4" />
+              <span>View full history</span>
+            </RouterLink>
+          </div>
         </div>
 
         <div class="status-card p-5">

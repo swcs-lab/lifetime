@@ -8,6 +8,7 @@ import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import UptimeBar90 from '@/components/status/UptimeBar90.vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import {
   fetchEventFeed,
   fetchMonitorList,
@@ -17,18 +18,24 @@ import { useStatusStore } from '@/stores/statusStore'
 
 const statusStore = useStatusStore()
 const page = ref(1)
+const selectedYear = ref(new Date().getUTCFullYear())
 
 const { data: overview, isPending, refetch } = useQuery({
-  key: () => ['public-monitors', page.value],
-  query: () => fetchMonitorList(page.value, 50),
+  key: () => ['public-monitors', selectedYear.value, page.value],
+  query: () => fetchMonitorList(page.value, 50, selectedYear.value),
 })
 
 const { data: feed } = useQuery({
-  key: () => ['public-events-7d'],
+  key: () => ['public-events-7d', selectedYear.value],
   query: () => {
     const to = new Date()
+    if (selectedYear.value < to.getUTCFullYear()) {
+      const end = new Date(Date.UTC(selectedYear.value, 11, 31, 23, 59, 59))
+      const start = new Date(end.getTime() - 7 * 86400 * 1000)
+      return fetchEventFeed(start.toISOString(), end.toISOString(), selectedYear.value)
+    }
     const from = new Date(to.getTime() - 7 * 86400 * 1000)
-    return fetchEventFeed(from.toISOString(), to.toISOString())
+    return fetchEventFeed(from.toISOString(), to.toISOString(), selectedYear.value)
   },
 })
 
@@ -143,14 +150,17 @@ const formattedUpdated = computed(() => {
             Uptime
             <small class="text-[#687790] dark:text-[#94a3b8] font-normal ml-1">Last 90 days</small>
           </h2>
-          <RouterLink
-            v-if="firstMonitorId"
-            :to="`/${firstMonitorId}/calendar`"
-            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
-          >
-            <CalendarIcon class="w-4 h-4" />
-            <span>Calendar</span>
-          </RouterLink>
+          <div class="flex items-center gap-3">
+            <YearSelect v-model="selectedYear" />
+            <RouterLink
+              v-if="firstMonitorId"
+              :to="`/${firstMonitorId}/calendar`"
+              class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
+            >
+              <CalendarIcon class="w-4 h-4" />
+              <span>Calendar</span>
+            </RouterLink>
+          </div>
         </div>
 
         <div v-if="isPending" class="status-card p-6 space-y-4">

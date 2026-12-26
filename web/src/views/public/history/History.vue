@@ -7,12 +7,19 @@ import { RouterLink } from 'vue-router'
 import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import { fetchEventFeed } from '@/services/status.service'
 
 const weekOffset = ref(0)
+const selectedYear = ref(new Date().getUTCFullYear())
 
 const range = computed(() => {
-  const end = new Date()
+  const now = new Date()
+  const base =
+    selectedYear.value < now.getUTCFullYear()
+      ? new Date(Date.UTC(selectedYear.value, 11, 31, 23, 59, 59))
+      : now
+  const end = new Date(base)
   end.setUTCDate(end.getUTCDate() - weekOffset.value * 7)
   const start = new Date(end)
   start.setUTCDate(start.getUTCDate() - 7)
@@ -24,8 +31,8 @@ const range = computed(() => {
 })
 
 const { data: feed, isPending } = useQuery({
-  key: () => ['public-history', weekOffset.value],
-  query: () => fetchEventFeed(range.value.from, range.value.to),
+  key: () => ['public-history', selectedYear.value, weekOffset.value],
+  query: () => fetchEventFeed(range.value.from, range.value.to, selectedYear.value),
 })
 </script>
 
@@ -50,7 +57,8 @@ const { data: feed, isPending } = useQuery({
           Status update history
         </h2>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <YearSelect v-model="selectedYear" />
           <button
             type="button"
             class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white cursor-pointer"

@@ -6,13 +6,11 @@ import (
 	"lifetime/server/modules/monitors/model"
 )
 
-// Migrate runs GORM auto-migration for server groups, monitors, checks, events, and announcements.
+// Migrate runs GORM auto-migration for master tables in database.db (records live in <year>.db).
 func Migrate(db *gorm.DB) error {
 	return db.AutoMigrate(
 		&model.ServerGroup{},
 		&model.Monitor{},
-		&model.MonitorCheck{},
-		&model.MonitorEvent{},
 		&model.Announcement{},
 	)
 }

@@ -69,6 +69,7 @@ router.afterEach(async (to) => {
     'app-servers': 'Servers',
     'app-reports': 'Reports',
     'app-notifications': 'Notifications',
+    'app-backup': 'Backup',
     'app-settings': 'Settings',
   }
   const section = typeof to.name === 'string' ? sectionMap[to.name] : undefined

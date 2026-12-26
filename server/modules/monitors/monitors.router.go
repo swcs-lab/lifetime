@@ -4,17 +4,19 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"gorm.io/gorm"
 
+	"lifetime/server/core/archive"
 	"lifetime/server/middlewares"
 	"lifetime/server/modules/monitors/handler"
 	"lifetime/server/modules/monitors/service"
 )
 
-// Routes registers monitor, group, and public status endpoints under /api/v1.
-func Routes(v1 fiber.Router, db *gorm.DB, jwtSecret string) {
-	svc := service.New(db)
+// Routes registers monitor, group, and year-aware public status endpoints under /api/v1.
+func Routes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore, jwtSecret string) {
+	svc := service.New(db, records)
 	h := handler.New(svc)
 
 	pub := v1.Group("/public")
+	pub.Get("/years", h.PublicYears)
 	pub.Get("/monitors", h.PublicList)
 	pub.Get("/monitors/:id", h.PublicDetail)
 	pub.Get("/monitors/:id/calendar", h.PublicCalendar)

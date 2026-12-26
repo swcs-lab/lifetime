@@ -12,7 +12,7 @@ import (
 	"lifetime/server/modules/monitors/service"
 )
 
-// Handler exposes HTTP endpoints for monitors and public status pages.
+// Handler exposes HTTP endpoints for monitors, groups, and public status pages.
 type Handler struct {
 	svc      *service.Service
 	validate *validator.Validate
@@ -26,11 +26,21 @@ func New(svc *service.Service) *Handler {
 	}
 }
 
+// PublicYears handles GET /api/v1/public/years.
+func (h *Handler) PublicYears(c *fiber.Ctx) error {
+	current, years := h.svc.GetAvailableYears()
+	return response.Success(c, fiber.Map{
+		"current_year": current,
+		"years":        years,
+	})
+}
+
 // PublicList handles GET /api/v1/public/monitors.
 func (h *Handler) PublicList(c *fiber.Ctx) error {
+	year, _ := strconv.Atoi(c.Query("year", "0"))
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	limit, _ := strconv.Atoi(c.Query("limit", "20"))
-	res, err := h.svc.GetPublicMonitorList(c.UserContext(), page, limit)
+	res, err := h.svc.GetPublicMonitorList(c.UserContext(), year, page, limit)
 	if err != nil {
 		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "monitor_list_failed")
 	}
@@ -43,9 +53,10 @@ func (h *Handler) PublicDetail(c *fiber.Ctx) error {
 	if err != nil || id == 0 {
 		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
 	}
+	year, _ := strconv.Atoi(c.Query("year", "0"))
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	limit, _ := strconv.Atoi(c.Query("limit", "10"))
-	res, err := h.svc.GetPublicMonitorDetail(c.UserContext(), uint(id), page, limit)
+	res, err := h.svc.GetPublicMonitorDetail(c.UserContext(), year, uint(id), page, limit)
 	if err != nil {
 		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
 	}
@@ -58,8 +69,9 @@ func (h *Handler) PublicCalendar(c *fiber.Ctx) error {
 	if err != nil || id == 0 {
 		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
 	}
-	days, _ := strconv.Atoi(c.Query("days", "180"))
-	res, err := h.svc.GetPublicMonitorCalendar(c.UserContext(), uint(id), days)
+	year, _ := strconv.Atoi(c.Query("year", "0"))
+	days, _ := strconv.Atoi(c.Query("days", "365"))
+	res, err := h.svc.GetPublicMonitorCalendar(c.UserContext(), year, uint(id), days)
 	if err != nil {
 		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
 	}
@@ -68,7 +80,11 @@ func (h *Handler) PublicCalendar(c *fiber.Ctx) error {
 
 // PublicEventFeed handles GET /api/v1/public/events.
 func (h *Handler) PublicEventFeed(c *fiber.Ctx) error {
+	year, _ := strconv.Atoi(c.Query("year", "0"))
 	to := time.Now().UTC()
+	if year > 0 && year < to.Year() {
+		to = time.Date(year, time.December, 31, 23, 59, 59, 0, time.UTC)
+	}
 	from := to.AddDate(0, 0, -30)
 	if qFrom := c.Query("from"); qFrom != "" {
 		if parsed, err := time.Parse(time.RFC3339, qFrom); err == nil {
@@ -80,7 +96,7 @@ func (h *Handler) PublicEventFeed(c *fiber.Ctx) error {
 			to = parsed
 		}
 	}
-	res, err := h.svc.GetPublicEventFeed(c.UserContext(), from, to)
+	res, err := h.svc.GetPublicEventFeed(c.UserContext(), year, from, to)
 	if err != nil {
 		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "event_feed_failed")
 	}

@@ -4,19 +4,22 @@ import { useQuery } from '@pinia/colada'
 import { ChevronDown } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import ResponseTimeChart from '@/components/status/ResponseTimeChart.vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import { fetchMonitorDetail, fetchMonitorList } from '@/services/status.service'
 
+const selectedYear = ref(new Date().getUTCFullYear())
+
 const { data: overview } = useQuery({
-  key: () => ['app-analytics-list'],
-  query: () => fetchMonitorList(1, 50),
+  key: () => ['app-analytics-list', selectedYear.value],
+  query: () => fetchMonitorList(1, 50, selectedYear.value),
 })
 
 const selectedId = ref<number | null>(null)
 const activeMonitorId = computed(() => selectedId.value ?? overview.value?.monitors[0]?.id ?? null)
 
 const { data: detail } = useQuery({
-  key: () => ['app-analytics-detail', activeMonitorId.value],
-  query: () => fetchMonitorDetail(activeMonitorId.value!, 1, 10),
+  key: () => ['app-analytics-detail', activeMonitorId.value, selectedYear.value],
+  query: () => fetchMonitorDetail(activeMonitorId.value!, 1, 10, selectedYear.value),
   enabled: () => activeMonitorId.value !== null,
 })
 
@@ -28,11 +31,14 @@ const maxLatency = computed(() => {
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-[22px] font-bold text-[#131a26] dark:text-white">Analytics</h1>
-      <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
-        Uptime windows and response-time latency comparison grouped across your servers.
-      </p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-[22px] font-bold text-[#131a26] dark:text-white">Analytics</h1>
+        <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
+          Uptime windows and response-time latency comparison grouped across your servers.
+        </p>
+      </div>
+      <YearSelect v-model="selectedYear" />
     </div>
 
     <!-- Overall Uptime Windows -->

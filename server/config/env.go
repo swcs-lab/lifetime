@@ -26,7 +26,7 @@ func Load() Config {
 
 	return Config{
 		Port:      getEnv("PORT", "3000"),
-		DBPath:    getEnv("LIFETIME_DB_PATH", "storage/lifetime.db"),
+		DBPath:    getEnv("LIFETIME_DB_PATH", "storage/database.db"),
 		JWTSecret: getEnv("JWT_SECRET", "lifetime-dev-secret-change-me"),
 		HotReload: hotReload,
 	}

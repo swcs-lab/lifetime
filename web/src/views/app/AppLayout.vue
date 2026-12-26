@@ -3,6 +3,7 @@ defineOptions({ name: 'AppAdminLayout' })
 import {
   BarChart3,
   Bell,
+  Database,
   ExternalLink,
   FileText,
   LayoutDashboard,
@@ -33,6 +34,7 @@ const navItems = [
   { label: 'Servers', to: '/app/servers', icon: Server },
   { label: 'Reports', to: '/app/reports', icon: FileText },
   { label: 'Notifications', to: '/app/notifications', icon: Bell },
+  { label: 'Backup', to: '/app/backup', icon: Database },
 ]
 
 function isActive(path: string): boolean {

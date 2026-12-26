@@ -13,27 +13,30 @@ import (
 
 	"gorm.io/gorm"
 
+	"lifetime/server/core/archive"
 	"lifetime/server/core/notifier"
 	"lifetime/server/modules/monitors/model"
 	notifModel "lifetime/server/modules/notifications/model"
 )
 
-// Engine runs concurrent uptime probes on a 10-second scheduling tick.
+// Engine runs concurrent uptime probes on a 10-second scheduling tick, writing records to <YYYY>.db.
 type Engine struct {
-	db     *gorm.DB
-	client *http.Client
-	wg     sync.WaitGroup
+	db      *gorm.DB
+	records *archive.RecordStore
+	client  *http.Client
+	wg      sync.WaitGroup
 }
 
-// NewEngine creates a new monitor engine backed by SQLite with a pooled HTTP transport for concurrent probes.
-func NewEngine(db *gorm.DB) *Engine {
+// NewEngine creates a new monitor engine backed by database.db and yearly RecordStore.
+func NewEngine(db *gorm.DB, records *archive.RecordStore) *Engine {
 	transport := &http.Transport{
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 10,
 		IdleConnTimeout:     90 * time.Second,
 	}
 	return &Engine{
-		db: db,
+		db:      db,
+		records: records,
 		client: &http.Client{
 			Timeout:   15 * time.Second,
 			Transport: transport,
@@ -41,11 +44,10 @@ func NewEngine(db *gorm.DB) *Engine {
 	}
 }
 
-// Start launches the scheduler loop and hourly retention pruner until ctx is canceled.
+// Start launches the 10-second scheduler loop until ctx is canceled.
 func (e *Engine) Start(ctx context.Context) {
-	e.wg.Add(2)
+	e.wg.Add(1)
 	go e.runScheduler(ctx)
-	go e.runPruner(ctx)
 }
 
 // Wait blocks until all active probe goroutines finish during graceful shutdown.
@@ -71,25 +73,6 @@ func (e *Engine) runScheduler(ctx context.Context) {
 	}
 }
 
-func (e *Engine) runPruner(ctx context.Context) {
-	defer e.wg.Done()
-
-	ticker := time.NewTicker(1 * time.Hour)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			cutoff := time.Now().UTC().AddDate(0, 0, -90)
-			if err := e.db.WithContext(ctx).Where("checked_at < ?", cutoff).Delete(&model.MonitorCheck{}).Error; err != nil {
-				log.Printf("monitor pruner error: %v", err)
-			}
-		}
-	}
-}
-
 func (e *Engine) checkDueMonitors(ctx context.Context) {
 	var monitors []model.Monitor
 	if err := e.db.WithContext(ctx).Where("is_active = ? AND status != ?", true, "paused").Find(&monitors).Error; err != nil {
@@ -104,7 +87,7 @@ func (e *Engine) checkDueMonitors(ctx context.Context) {
 			continue
 		}
 		interval := time.Duration(max(m.IntervalSeconds, 10)) * time.Second
-		if m.LastCheckedAt != nil && now.Sub(*m.LastCheckedAt) < interval {
+		if m.LastCheckedAt != nil && now.Sub(*m.LastCheckedAt) < interval-time.Second {
 			continue
 		}
 
@@ -132,6 +115,12 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 		elapsedMs = 0
 	}
 
+	recordDB, recErr := e.records.ForTime(now)
+	if recErr != nil {
+		log.Printf("open yearly record db error: %v", recErr)
+		return
+	}
+
 	check := model.MonitorCheck{
 		MonitorID:      m.ID,
 		Status:         status,
@@ -140,7 +129,7 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 		ErrorMessage:   shortReason,
 		CheckedAt:      now,
 	}
-	_ = e.db.WithContext(ctx).Create(&check).Error
+	_ = recordDB.WithContext(ctx).Create(&check).Error
 
 	updates := map[string]any{
 		"last_checked_at":       now,
@@ -151,8 +140,8 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 		if m.Status == "down" {
 			updates["status"] = "up"
 			updates["consecutive_failures"] = 0
-			e.resolveLatestDownEvent(ctx, m, now)
-			_ = e.db.WithContext(ctx).Create(&model.MonitorEvent{
+			e.resolveLatestDownEvent(ctx, recordDB, m, now)
+			_ = recordDB.WithContext(ctx).Create(&model.MonitorEvent{
 				MonitorID:   m.ID,
 				MonitorName: m.Name,
 				Status:      "up",
@@ -168,9 +157,11 @@ func (e *Engine) executeProbe(ctx context.Context, m model.Monitor) {
 	} else {
 		failures := m.ConsecutiveFailures + 1
 		updates["consecutive_failures"] = failures
-		if m.Status != "down" && failures >= max(m.Retries, 1) {
+		// Immediate DOWN when failures >= 1 (Retries defaults to 1)
+		threshold := max(m.Retries, 1)
+		if m.Status != "down" && failures >= threshold {
 			updates["status"] = "down"
-			_ = e.db.WithContext(ctx).Create(&model.MonitorEvent{
+			_ = recordDB.WithContext(ctx).Create(&model.MonitorEvent{
 				MonitorID:   m.ID,
 				MonitorName: m.Name,
 				Status:      "down",
@@ -210,9 +201,9 @@ func (e *Engine) dispatchNotifications(ctx context.Context, m model.Monitor, sta
 	}
 }
 
-func (e *Engine) resolveLatestDownEvent(ctx context.Context, m model.Monitor, now time.Time) {
+func (e *Engine) resolveLatestDownEvent(ctx context.Context, recordDB *gorm.DB, m model.Monitor, now time.Time) {
 	var ev model.MonitorEvent
-	if err := e.db.WithContext(ctx).
+	if err := recordDB.WithContext(ctx).
 		Where("monitor_id = ? AND status = ? AND resolved_at IS NULL", m.ID, "down").
 		Order("started_at DESC").
 		First(&ev).Error; err == nil {
@@ -220,7 +211,7 @@ func (e *Engine) resolveLatestDownEvent(ctx context.Context, m model.Monitor, no
 		if dur < 0 {
 			dur = 0
 		}
-		_ = e.db.WithContext(ctx).Model(&ev).Updates(map[string]any{
+		_ = recordDB.WithContext(ctx).Model(&ev).Updates(map[string]any{
 			"resolved_at":      now,
 			"duration_seconds": dur,
 		}).Error
