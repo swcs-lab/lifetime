@@ -1,5 +1,5 @@
 {
-  "version": "4.0.0",
+  "version": "3.0.0",
   "darkMode": true,
   "gridEnabling": false,
   "currentViewName": null,
@@ -34,14 +34,14 @@
       {
         "name": "settings",
         "schemaName": "public",
-        "x": 34.0908076448261,
-        "y": 15.15582966354657
+        "x": 12,
+        "y": 12
       },
       {
         "name": "monitor_checks",
         "schemaName": "public",
-        "x": 1020.69189453125,
-        "y": 209.5391005646776
+        "x": 1023.09130859375,
+        "y": 354
       },
       {
         "name": "monitor_events",
@@ -66,36 +66,6 @@
         "secondTableName": "monitors",
         "secondSchemaName": "public",
         "secondRelation": "*",
-        "checkPoints": []
-      },
-      {
-        "firstFieldNames": [
-          "monitor_id"
-        ],
-        "firstTableName": "monitor_checks",
-        "firstSchemaName": "public",
-        "firstRelation": "*",
-        "secondFieldNames": [
-          "id"
-        ],
-        "secondTableName": "monitors",
-        "secondSchemaName": "public",
-        "secondRelation": "1",
-        "checkPoints": []
-      },
-      {
-        "firstFieldNames": [
-          "monitor_id"
-        ],
-        "firstTableName": "monitor_events",
-        "firstSchemaName": "public",
-        "firstRelation": "*",
-        "secondFieldNames": [
-          "id"
-        ],
-        "secondTableName": "monitors",
-        "secondSchemaName": "public",
-        "secondRelation": "1",
         "checkPoints": []
       },
       {
@@ -128,10 +98,7 @@
         "secondRelation": "*",
         "checkPoints": []
       }
-    ],
-    "elementPositions": [],
-    "groupCollapseStates": [],
-    "linkPaths": []
+    ]
   },
   "views": {}
 }

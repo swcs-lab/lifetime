@@ -10,7 +10,8 @@ export const useStatusStore = defineStore('status', () => {
   const alertSoundEnabled = ref(stored === null ? true : stored === 'true')
   const soundUnlocked = ref(false)
   const isFullscreen = ref(false)
-  const countdown = ref(60)
+  const REFRESH_INTERVAL_SECONDS = 10
+  const countdown = ref(REFRESH_INTERVAL_SECONDS)
 
   let audioEl: HTMLAudioElement | null = null
 
@@ -93,13 +94,13 @@ export const useStatusStore = defineStore('status', () => {
     }
   }
 
-  function resetCountdown(seconds = 60) {
+  function resetCountdown(seconds = REFRESH_INTERVAL_SECONDS) {
     countdown.value = seconds
   }
 
   function tickCountdown(): boolean {
     if (countdown.value <= 1) {
-      countdown.value = 60
+      countdown.value = REFRESH_INTERVAL_SECONDS
       return true
     }
     countdown.value -= 1

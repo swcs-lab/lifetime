@@ -18,7 +18,7 @@ withDefaults(defineProps<Props>(), {
   title: 'Lifetime Status',
   subtitle: '',
   lastUpdated: '',
-  countdown: 60,
+  countdown: 10,
   showCountdown: false,
 })
 
