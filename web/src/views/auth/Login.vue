@@ -1,0 +1,229 @@
+<script setup lang="ts">
+defineOptions({ name: 'AuthLoginPage' })
+import { Activity, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-vue-next'
+import { onMounted, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { z } from 'zod'
+import { useAuthStore } from '@/stores/authStore'
+
+const router = useRouter()
+const authStore = useAuthStore()
+
+const password = ref('')
+const showPassword = ref(false)
+
+const newPassword = ref('')
+const confirmPassword = ref('')
+const showNewPassword = ref(false)
+
+const errorMsg = ref('')
+const loading = ref(false)
+
+const changeSchema = z
+  .object({
+    newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+    confirmPassword: z.string().min(8, 'Confirm password must be at least 8 characters'),
+  })
+  .refine((d) => d.newPassword === d.confirmPassword, {
+    message: 'New password and confirm password do not match',
+  })
+
+onMounted(async () => {
+  if (authStore.isAuthenticated) {
+    const ok = await authStore.checkSession()
+    if (ok && !authStore.mustChangePassword) {
+      await router.replace('/app/dashboard')
+    }
+  }
+})
+
+async function handleLogin() {
+  errorMsg.value = ''
+  if (!password.value) {
+    errorMsg.value = 'Password is required'
+    return
+  }
+  loading.value = true
+  try {
+    const res = await authStore.login(password.value)
+    if (!res.must_change_password) {
+      await router.push('/app/dashboard')
+    }
+  } catch {
+    errorMsg.value = 'Incorrect password. Please try again.'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleChangePassword() {
+  errorMsg.value = ''
+  const parsed = changeSchema.safeParse({
+    newPassword: newPassword.value,
+    confirmPassword: confirmPassword.value,
+  })
+  if (!parsed.success) {
+    errorMsg.value = parsed.error.issues[0]?.message ?? 'Invalid password input'
+    return
+  }
+  loading.value = true
+  try {
+    await authStore.updatePassword(newPassword.value, confirmPassword.value)
+    await router.push('/app/dashboard')
+  } catch {
+    errorMsg.value = 'Failed to update password. Please try again.'
+  } finally {
+    loading.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="min-h-screen bg-[#f8f9fb] flex flex-col justify-center items-center px-4 py-8">
+    <div class="w-full max-w-md">
+      <!-- Brand -->
+      <div class="flex flex-col items-center mb-6 text-center">
+        <RouterLink to="/" class="flex items-center gap-2.5 mb-2">
+          <span
+            class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#10b981] to-[#059669] text-white flex items-center justify-center shadow-sm"
+          >
+            <Activity class="w-6 h-6" />
+          </span>
+          <span class="text-[22px] font-bold tracking-tight text-[#131a26]">Lifetime</span>
+        </RouterLink>
+        <p class="text-[13px] text-[#687790]">SWCS Foundation · Self-Hosted Uptime Monitor</p>
+      </div>
+
+      <!-- Card -->
+      <div class="status-card p-6 sm:p-8">
+        <!-- Step 1: Password-only Login -->
+        <template v-if="!authStore.isAuthenticated || !authStore.mustChangePassword">
+          <div class="flex items-center gap-2 mb-1">
+            <Lock class="w-4 h-4 text-[#10b981]" />
+            <h1 class="text-[18px] font-bold text-[#131a26]">Admin Sign In</h1>
+          </div>
+          <p class="text-[13px] text-[#687790] mb-5">
+            Enter your admin password to access the Lifetime control panel.
+          </p>
+
+          <form class="space-y-4" @submit.prevent="handleLogin">
+            <div>
+              <label for="login-password" class="block text-[13px] font-medium text-[#131a26] mb-1.5">
+                Password
+              </label>
+              <div class="relative">
+                <input
+                  id="login-password"
+                  v-model="password"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  placeholder="Enter admin password"
+                  class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] focus:border-[#10b981] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] hover:text-[#131a26] cursor-pointer"
+                  @click="showPassword = !showPassword"
+                >
+                  <EyeOff v-if="showPassword" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              v-if="errorMsg"
+              class="rounded-lg bg-[#df484a]/10 border border-[#df484a]/20 px-3 py-2 text-[13px] text-[#df484a]"
+            >
+              {{ errorMsg }}
+            </div>
+
+            <button
+              type="submit"
+              :disabled="loading"
+              class="w-full rounded-lg bg-[#131a26] hover:bg-[#1f2937] disabled:opacity-60 text-white font-medium py-2.5 text-[14px] transition-colors cursor-pointer"
+            >
+              {{ loading ? 'Signing in...' : 'Sign In' }}
+            </button>
+          </form>
+        </template>
+
+        <!-- Step 2: Forced First-Time Password Change -->
+        <template v-else>
+          <div class="flex items-center gap-2 mb-1">
+            <ShieldCheck class="w-5 h-5 text-[#10b981]" />
+            <h1 class="text-[18px] font-bold text-[#131a26]">Set Your New Password</h1>
+          </div>
+          <p class="text-[13px] text-[#687790] mb-5">
+            You signed in with the default password. Please set a new password to secure your workspace.
+          </p>
+
+          <form class="space-y-4" @submit.prevent="handleChangePassword">
+            <div>
+              <label for="new-password" class="block text-[13px] font-medium text-[#131a26] mb-1.5">
+                New Password
+              </label>
+              <div class="relative">
+                <input
+                  id="new-password"
+                  v-model="newPassword"
+                  :type="showNewPassword ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  placeholder="Minimum 8 characters"
+                  class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] focus:border-[#10b981] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] hover:text-[#131a26] cursor-pointer"
+                  @click="showNewPassword = !showNewPassword"
+                >
+                  <EyeOff v-if="showNewPassword" class="w-4 h-4" />
+                  <Eye v-else class="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                for="confirm-password"
+                class="block text-[13px] font-medium text-[#131a26] mb-1.5"
+              >
+                Confirm Password
+              </label>
+              <input
+                id="confirm-password"
+                v-model="confirmPassword"
+                :type="showNewPassword ? 'text' : 'password'"
+                autocomplete="new-password"
+                placeholder="Re-enter new password"
+                class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2.5 text-[14px] text-[#131a26] focus:border-[#10b981] focus:outline-none"
+              />
+            </div>
+
+            <div
+              v-if="errorMsg"
+              class="rounded-lg bg-[#df484a]/10 border border-[#df484a]/20 px-3 py-2 text-[13px] text-[#df484a]"
+            >
+              {{ errorMsg }}
+            </div>
+
+            <button
+              type="submit"
+              :disabled="loading"
+              class="w-full rounded-lg bg-[#10b981] hover:bg-[#059669] disabled:opacity-60 text-white font-medium py-2.5 text-[14px] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <KeyRound class="w-4 h-4" />
+              <span>{{ loading ? 'Updating...' : 'Save Password & Continue' }}</span>
+            </button>
+          </form>
+        </template>
+      </div>
+
+      <div class="mt-5 text-center">
+        <RouterLink to="/" class="text-[13px] text-[#687790] hover:text-[#131a26]">
+          ← Back to Public Status Page
+        </RouterLink>
+      </div>
+    </div>
+  </div>
+</template>

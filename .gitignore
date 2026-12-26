@@ -1,0 +1,50 @@
+# Environment & secrets
+.env
+.env.*.local
+*.local
+
+# Go binaries, Air hot-reload, and databases
+bin/
+storage/
+tmp/
+temp/
+hot-reload.key
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Frontend
+web/node_modules/
+web/dist/
+web/dist-ssr/
+dev-dist/
+*.tsbuildinfo
+
+# Agent transient files
+.agents/scripts/COMMIT_MSG
+
+# Playwright & E2E artifacts
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+
+# Runtime & logs
+logs/
+*.log
+graphify-out/
+
+# OS & Editors
+.DS_Store
+*.sw?
+.idea/

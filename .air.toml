@@ -1,0 +1,50 @@
+root = "."
+tmp_dir = "bin"
+
+[build]
+pre_cmd = ["bash .agents/scripts/cleanup_air_port.sh"]
+cmd = "bash .agents/scripts/build_server.sh"
+post_cmd = ["bash .agents/scripts/cleanup_air_port.sh"]
+entrypoint = ["./bin/lifetime-air"]
+include_ext = []
+include_file = ["hot-reload.key"]
+exclude_dir = [
+    ".git",
+    ".agent",
+    ".agents",
+    ".vscode",
+    "bin",
+    "dist",
+    "docs",
+    "server",
+    "web",
+    "graphify-out",
+    "scripts",
+    "node_modules",
+    "playwright-report",
+    "storage",
+    "test-results",
+    "tests",
+    "tmp",
+]
+exclude_file = []
+exclude_regex = ["_test\\.go"]
+exclude_unchanged = true
+delay = 1000
+stop_on_error = false
+send_interrupt = true
+kill_delay = "1500ms"
+rerun = true
+rerun_delay = 500
+
+[color]
+main = "magenta"
+watcher = "cyan"
+build = "yellow"
+runner = "green"
+
+[log]
+time = true
+
+[misc]
+clean_on_exit = true

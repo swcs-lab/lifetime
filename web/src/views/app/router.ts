@@ -1,0 +1,37 @@
+import type { RouteRecordRaw } from 'vue-router'
+
+export const appRoutes: RouteRecordRaw[] = [
+  {
+    path: '/app',
+    component: () => import('@/views/app/AppLayout.vue'),
+    meta: { requiresAuth: true },
+    redirect: '/app/dashboard',
+    children: [
+      {
+        path: 'dashboard',
+        name: 'app-dashboard',
+        component: () => import('@/views/app/dashboard/Dashboard.vue'),
+      },
+      {
+        path: 'analytics',
+        name: 'app-analytics',
+        component: () => import('@/views/app/analytics/Analytics.vue'),
+      },
+      {
+        path: 'servers',
+        name: 'app-servers',
+        component: () => import('@/views/app/servers/Servers.vue'),
+      },
+      {
+        path: 'reports',
+        name: 'app-reports',
+        component: () => import('@/views/app/reports/Reports.vue'),
+      },
+      {
+        path: 'settings',
+        name: 'app-settings',
+        component: () => import('@/views/app/settings/Settings.vue'),
+      },
+    ],
+  },
+]

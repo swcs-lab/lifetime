@@ -1,0 +1,29 @@
+package monitors
+
+import (
+	"github.com/gofiber/fiber/v2"
+	"gorm.io/gorm"
+
+	"lifetime/server/middlewares"
+	"lifetime/server/modules/monitors/handler"
+	"lifetime/server/modules/monitors/service"
+)
+
+// Routes registers monitor management and public status endpoints under /api/v1.
+func Routes(v1 fiber.Router, db *gorm.DB, jwtSecret string) {
+	svc := service.New(db)
+	h := handler.New(svc)
+
+	pub := v1.Group("/public")
+	pub.Get("/monitors", h.PublicList)
+	pub.Get("/monitors/:id", h.PublicDetail)
+	pub.Get("/monitors/:id/calendar", h.PublicCalendar)
+	pub.Get("/events", h.PublicEventFeed)
+
+	protected := v1.Group("/monitors", middlewares.RequireAuth(jwtSecret))
+	protected.Get("/", h.List)
+	protected.Post("/", h.Create)
+	protected.Put("/:id", h.Update)
+	protected.Patch("/:id/toggle", h.TogglePause)
+	protected.Delete("/:id", h.Delete)
+}

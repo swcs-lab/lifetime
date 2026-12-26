@@ -1,0 +1,158 @@
+package handler
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/go-playground/validator/v10"
+	"github.com/gofiber/fiber/v2"
+
+	"lifetime/server/core/response"
+	"lifetime/server/modules/monitors/model"
+	"lifetime/server/modules/monitors/service"
+)
+
+// Handler exposes HTTP endpoints for monitors and public status pages.
+type Handler struct {
+	svc      *service.Service
+	validate *validator.Validate
+}
+
+// New creates a new monitor handler.
+func New(svc *service.Service) *Handler {
+	return &Handler{
+		svc:      svc,
+		validate: validator.New(),
+	}
+}
+
+// PublicList handles GET /api/v1/public/monitors.
+func (h *Handler) PublicList(c *fiber.Ctx) error {
+	page, _ := strconv.Atoi(c.Query("page", "1"))
+	limit, _ := strconv.Atoi(c.Query("limit", "20"))
+	res, err := h.svc.GetPublicMonitorList(c.UserContext(), page, limit)
+	if err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "monitor_list_failed")
+	}
+	return response.Success(c, res)
+}
+
+// PublicDetail handles GET /api/v1/public/monitors/:id.
+func (h *Handler) PublicDetail(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	}
+	page, _ := strconv.Atoi(c.Query("page", "1"))
+	limit, _ := strconv.Atoi(c.Query("limit", "10"))
+	res, err := h.svc.GetPublicMonitorDetail(c.UserContext(), uint(id), page, limit)
+	if err != nil {
+		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
+	}
+	return response.Success(c, res)
+}
+
+// PublicCalendar handles GET /api/v1/public/monitors/:id/calendar.
+func (h *Handler) PublicCalendar(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	}
+	days, _ := strconv.Atoi(c.Query("days", "180"))
+	res, err := h.svc.GetPublicMonitorCalendar(c.UserContext(), uint(id), days)
+	if err != nil {
+		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
+	}
+	return response.Success(c, res)
+}
+
+// PublicEventFeed handles GET /api/v1/public/events.
+func (h *Handler) PublicEventFeed(c *fiber.Ctx) error {
+	to := time.Now().UTC()
+	from := to.AddDate(0, 0, -30)
+	if qFrom := c.Query("from"); qFrom != "" {
+		if parsed, err := time.Parse(time.RFC3339, qFrom); err == nil {
+			from = parsed
+		}
+	}
+	if qTo := c.Query("to"); qTo != "" {
+		if parsed, err := time.Parse(time.RFC3339, qTo); err == nil {
+			to = parsed
+		}
+	}
+	res, err := h.svc.GetPublicEventFeed(c.UserContext(), from, to)
+	if err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "event_feed_failed")
+	}
+	return response.Success(c, res)
+}
+
+// Create handles POST /api/v1/monitors.
+func (h *Handler) Create(c *fiber.Ctx) error {
+	var req model.CreateMonitorRequest
+	if err := c.BodyParser(&req); err != nil {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid JSON payload", "invalid_json")
+	}
+	if err := h.validate.Struct(req); err != nil {
+		return response.Error(c, fiber.StatusUnprocessableEntity, err.Error(), "validation_error")
+	}
+	created, err := h.svc.CreateMonitor(c.UserContext(), req)
+	if err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "create_failed")
+	}
+	return response.Created(c, created)
+}
+
+// List handles GET /api/v1/monitors.
+func (h *Handler) List(c *fiber.Ctx) error {
+	list, err := h.svc.ListMonitors(c.UserContext())
+	if err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "list_failed")
+	}
+	return response.Success(c, list)
+}
+
+// Update handles PUT /api/v1/monitors/:id.
+func (h *Handler) Update(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	}
+	var req model.CreateMonitorRequest
+	if err := c.BodyParser(&req); err != nil {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid JSON payload", "invalid_json")
+	}
+	if err := h.validate.Struct(req); err != nil {
+		return response.Error(c, fiber.StatusUnprocessableEntity, err.Error(), "validation_error")
+	}
+	updated, err := h.svc.UpdateMonitor(c.UserContext(), uint(id), req)
+	if err != nil {
+		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
+	}
+	return response.Success(c, updated, "Monitor updated")
+}
+
+// TogglePause handles PATCH /api/v1/monitors/:id/toggle.
+func (h *Handler) TogglePause(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	}
+	updated, err := h.svc.TogglePause(c.UserContext(), uint(id))
+	if err != nil {
+		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
+	}
+	return response.Success(c, updated, "Monitor status toggled")
+}
+
+// Delete handles DELETE /api/v1/monitors/:id.
+func (h *Handler) Delete(c *fiber.Ctx) error {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
+	}
+	if err := h.svc.DeleteMonitor(c.UserContext(), uint(id)); err != nil {
+		return response.Error(c, fiber.StatusInternalServerError, err.Error(), "delete_failed")
+	}
+	return response.Success(c, nil, "Monitor deleted")
+}

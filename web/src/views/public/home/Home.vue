@@ -1,0 +1,290 @@
+<script setup lang="ts">
+defineOptions({ name: 'StatusHomePage' })
+import { useQuery } from '@pinia/colada'
+import { Calendar as CalendarIcon } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
+import FloatingStats from '@/components/status/FloatingStats.vue'
+import StatusFooter from '@/components/status/StatusFooter.vue'
+import StatusHeader from '@/components/status/StatusHeader.vue'
+import UptimeBar90 from '@/components/status/UptimeBar90.vue'
+import { fetchEventFeed, fetchMonitorList } from '@/services/status.service'
+import { useStatusStore } from '@/stores/statusStore'
+
+const statusStore = useStatusStore()
+const page = ref(1)
+
+const { data: overview, isPending, refetch } = useQuery({
+  key: () => ['public-monitors', page.value],
+  query: () => fetchMonitorList(page.value, 20),
+})
+
+const { data: feed } = useQuery({
+  key: () => ['public-events-7d'],
+  query: () => {
+    const to = new Date()
+    const from = new Date(to.getTime() - 7 * 86400 * 1000)
+    return fetchEventFeed(from.toISOString(), to.toISOString())
+  },
+})
+
+let timer: number | undefined
+onMounted(() => {
+  statusStore.resetCountdown(60)
+  timer = window.setInterval(() => {
+    if (statusStore.tickCountdown()) {
+      void refetch()
+    }
+  }, 1000)
+})
+
+onUnmounted(() => {
+  if (timer) window.clearInterval(timer)
+})
+
+const firstMonitorId = computed(() => overview.value?.monitors[0]?.id ?? 1)
+
+const overallHeadline = computed(() => {
+  const ov = overview.value
+  if (!ov) return 'Loading...'
+  if (ov.down_count > 0) return `${ov.down_count} monitor${ov.down_count > 1 ? 's' : ''} down`
+  if (ov.paused_count === ov.total_count && ov.total_count > 0) return 'Monitoring paused'
+  return 'All systems operational'
+})
+
+const formattedUpdated = computed(() => {
+  if (!overview.value?.updated_at) return ''
+  return new Date(overview.value.updated_at).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+})
+</script>
+
+<template>
+  <div class="min-h-screen flex flex-col">
+    <StatusHeader
+      :title="overview?.title ?? 'Lifetime Application Status'"
+      subtitle="Service status"
+      :last-updated="formattedUpdated"
+      :countdown="statusStore.countdown"
+      :show-countdown="true"
+    />
+
+    <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
+      <!-- Overall Status Banner -->
+      <section class="status-card p-6 mb-7 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <span
+            class="w-7 h-7 rounded-full inline-block shrink-0"
+            :class="{
+              'bg-[#3bd671] shadow-[0_0_0_6px_rgba(59,214,113,0.18)]':
+                overview?.overall_status === 'operational',
+              'bg-[#f59e0b] shadow-[0_0_0_6px_rgba(245,158,11,0.18)]':
+                overview?.overall_status === 'degraded',
+              'bg-[#df484a] shadow-[0_0_0_6px_rgba(223,72,74,0.18)]':
+                overview?.overall_status === 'down',
+              'bg-[#9ca3af]': !overview || overview.overall_status === 'paused',
+            }"
+          />
+          <h2 class="text-[22px] font-bold text-[#131a26] m-0">
+            {{ overallHeadline }}
+          </h2>
+        </div>
+
+        <div class="text-[14px] text-[#687790] max-w-md sm:text-right">
+          <template v-if="overview?.latest_downtime">
+            It was recorded (for the monitor
+            <strong class="text-[#131a26]">{{ overview.latest_downtime.monitor_name }}</strong>)
+            on {{ overview.latest_downtime.recorded_at }} and the downtime lasted for
+            <strong class="text-[#131a26]">{{ overview.latest_downtime.duration }}</strong>.
+          </template>
+          <template v-else> No downtime recorded. </template>
+        </div>
+      </section>
+
+      <!-- Monitors List (90-day uptime) -->
+      <section id="monitors" class="mb-7">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-[18px] font-bold text-[#131a26]">
+            Uptime
+            <small class="text-[#687790] font-normal ml-1">Last 90 days</small>
+          </h2>
+          <RouterLink
+            :to="`/${firstMonitorId}/calendar`"
+            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] hover:text-[#131a26] transition-colors"
+          >
+            <CalendarIcon class="w-4 h-4" />
+            <span>Calendar</span>
+          </RouterLink>
+        </div>
+
+        <div v-if="isPending" class="status-card p-6 space-y-4">
+          <div v-for="n in 3" :key="n" class="space-y-2 animate-pulse">
+            <div class="h-4 w-44 bg-[#e5e5e5] rounded" />
+            <div class="h-8 w-full bg-[#f0f2f5] rounded" />
+          </div>
+        </div>
+
+        <div v-else class="status-card divide-y divide-[#e5e5e5]">
+          <div v-for="m in overview?.monitors" :key="m.id" class="p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <RouterLink
+                  :to="`/${m.id}`"
+                  class="text-[16px] font-bold text-[#131a26] hover:text-[#26b859] transition-colors truncate"
+                >
+                  {{ m.name }}
+                </RouterLink>
+                <span
+                  class="text-[11px] font-medium uppercase px-2 py-0.5 rounded bg-[#f1f4f8] text-[#687790]"
+                >
+                  {{ m.type }}
+                </span>
+                <span class="text-[13px] text-[#687790]">{{ m.uptime_90_days }}</span>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <span
+                  class="inline-flex items-center gap-1.5 text-[13px] font-bold"
+                  :class="{
+                    'text-[#26b859]': m.status === 'up',
+                    'text-[#df484a]': m.status === 'down',
+                    'text-[#687790]': m.status === 'paused',
+                  }"
+                >
+                  <span
+                    class="w-2 h-2 rounded-full"
+                    :class="{
+                      'bg-[#3bd671]': m.status === 'up',
+                      'bg-[#df484a]': m.status === 'down',
+                      'bg-[#9ca3af]': m.status === 'paused',
+                    }"
+                  />
+                  {{ m.status === 'up' ? 'Operational' : m.status === 'down' ? 'Down' : 'Paused' }}
+                </span>
+              </div>
+            </div>
+
+            <UptimeBar90 :ratios="m.daily_ratios" />
+          </div>
+        </div>
+
+        <!-- Pagination -->
+        <div
+          v-if="overview && overview.total_pages > 1"
+          class="flex items-center justify-center gap-2 mt-4"
+        >
+          <button
+            v-for="p in overview.total_pages"
+            :key="p"
+            type="button"
+            class="px-3 py-1 rounded text-[13px] border cursor-pointer"
+            :class="
+              p === page
+                ? 'bg-[#131a26] text-white border-[#131a26]'
+                : 'bg-white text-[#687790] border-[#e5e5e5] hover:text-[#131a26]'
+            "
+            @click="page = p"
+          >
+            {{ p }}
+          </button>
+        </div>
+      </section>
+
+      <!-- Overall Uptime -->
+      <section class="mb-7">
+        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">Overall Uptime</h2>
+        <div class="status-card p-5">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:divide-x sm:divide-[#e5e5e5]">
+            <div class="sm:pr-4">
+              <div class="text-[18px] font-bold text-[#131a26]">
+                {{ overview?.overall_uptime.last_24_hours ?? '100.000%' }}
+              </div>
+              <div class="text-[13px] text-[#687790]">Last 24 hours</div>
+            </div>
+            <div class="sm:px-4">
+              <div class="text-[18px] font-bold text-[#131a26]">
+                {{ overview?.overall_uptime.last_7_days ?? '100.000%' }}
+              </div>
+              <div class="text-[13px] text-[#687790]">Last 7 days</div>
+            </div>
+            <div class="sm:px-4">
+              <div class="text-[18px] font-bold text-[#131a26]">
+                {{ overview?.overall_uptime.last_30_days ?? '100.000%' }}
+              </div>
+              <div class="text-[13px] text-[#687790]">Last 30 days</div>
+            </div>
+            <div class="sm:pl-4">
+              <div class="text-[18px] font-bold text-[#131a26]">
+                {{ overview?.overall_uptime.last_90_days ?? '100.000%' }}
+              </div>
+              <div class="text-[13px] text-[#687790]">Last 90 days</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Status Updates (Last 7 days) -->
+      <section id="announcements">
+        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">
+          Status updates
+          <small class="text-[#687790] font-normal ml-1">Last 7 days</small>
+        </h2>
+        <div class="status-card p-6">
+          <div
+            v-if="!feed || (feed.announcements.length === 0 && feed.events.length === 0)"
+            class="text-center text-[14px] text-[#687790]"
+          >
+            There are no updates in the last 7 days.
+            <RouterLink to="/history" class="text-[#26b859] hover:underline ml-1">
+              Status update history
+            </RouterLink>
+          </div>
+          <div v-else class="space-y-3">
+            <div
+              v-for="ev in feed.events.slice(0, 5)"
+              :key="ev.id"
+              class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e5e5] last:border-b-0 last:pb-0 text-[14px]"
+            >
+              <div class="flex items-center gap-2">
+                <span
+                  class="px-2 py-0.5 rounded text-[11px] font-bold uppercase"
+                  :class="
+                    ev.class === 'danger'
+                      ? 'bg-[#df484a]/10 text-[#df484a]'
+                      : 'bg-[#3bd671]/15 text-[#26b859]'
+                  "
+                >
+                  {{ ev.label }}
+                </span>
+                <RouterLink :to="`/${ev.monitor_id}`" class="font-bold text-[#131a26] hover:underline">
+                  {{ ev.monitor_name }}
+                </RouterLink>
+                <span class="text-[#687790]">— {{ ev.reason_short }}</span>
+              </div>
+              <span class="text-[12px] text-[#687790]">{{ ev.date }}</span>
+            </div>
+            <div class="pt-2 text-center">
+              <RouterLink to="/history" class="text-[14px] text-[#26b859] hover:underline">
+                Status update history
+              </RouterLink>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <StatusFooter />
+
+    <FloatingStats
+      v-if="overview"
+      :overall-status="overview.overall_status"
+      :total="overview.total_count"
+      :up="overview.up_count"
+      :down="overview.down_count"
+      :paused="overview.paused_count"
+    />
+  </div>
+</template>
