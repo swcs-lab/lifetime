@@ -91,17 +91,32 @@ Table monitor_events {
   resolved_at datetime
 }
 
-TableGroup database_db {
+TableGroup "Database Utama (database.db)" [color: #10B981] {
   server_groups
   monitors
   announcements
   notification_channels
   settings
+
+  Note: '''
+  Tabel master & konfigurasi utama di storage/database.db.
+  - **server_groups**: Grup server untuk mengelompokkan monitor
+  - **monitors**: Konfigurasi target URL & status realtime terakhir
+  - **announcements**: Pengumuman status publik
+  - **notification_channels**: Channel notifikasi (Discord, Telegram, Webhook)
+  - **settings**: Pengaturan aplikasi, password admin, & konfigurasi TOTP
+  '''
 }
 
-TableGroup yearly_records_db {
+TableGroup "Yearly Records (<YYYY>.db)" [color: #3B82F6] {
   monitor_checks
   monitor_events
+
+  Note: '''
+  Tabel histori monitoring tahunan di storage/<YYYY>.db (mis. 2026.db, 2027.db).
+  - **monitor_checks**: Log hasil probe berkala (status, latency ms, status code)
+  - **monitor_events**: Catatan kejadian DOWN / UP beserta durasi & alasannya
+  '''
 }
 
 // Logical cross-SQLite relationships (database.db <-> <YYYY>.db)

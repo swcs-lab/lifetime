@@ -10,13 +10,13 @@
       {
         "name": "server_groups",
         "schemaName": "public",
-        "x": 424.69130056694183,
-        "y": 532.2613203506745
+        "x": 12,
+        "y": 354
       },
       {
         "name": "monitors",
         "schemaName": "public",
-        "x": 829.0234375,
+        "x": 470.841796875,
         "y": 354
       },
       {
@@ -34,20 +34,20 @@
       {
         "name": "settings",
         "schemaName": "public",
-        "x": 12,
-        "y": 12
+        "x": 34.0908076448261,
+        "y": 15.15582966354657
       },
       {
         "name": "monitor_checks",
         "schemaName": "public",
-        "x": 917.40478515625,
-        "y": 12
+        "x": 1023.09130859375,
+        "y": 354
       },
       {
         "name": "monitor_events",
         "schemaName": "public",
-        "x": 12,
-        "y": 354
+        "x": 1023.09130859375,
+        "y": 656
       }
     ],
     "tableGroupCollapseStates": [],
