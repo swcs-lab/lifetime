@@ -432,6 +432,12 @@ prompt_cloudflare_tunnel() {
   local os="$1"
   local arch="$2"
 
+  if is_cloudflared_service_configured "$os"; then
+    info "Cloudflare Tunnel (${CF_SERVICE_NAME}) is already configured. Checking for cloudflared updates..."
+    install_or_update_cloudflared "$os" "$arch" || true
+    return
+  fi
+
   local cf_answer="n"
   if [ -r /dev/tty ]; then
     printf "\nApakah ingin menambahkan Cloudflare Tunnel? [y/N]: " > /dev/tty
@@ -452,11 +458,6 @@ prompt_cloudflare_tunnel() {
       fi
       install_or_update_cloudflared "$os" "$arch"
       setup_cloudflared_service "$os" "$CF_BIN" "$cf_token"
-      ;;
-    *)
-      if is_cloudflared_service_configured "$os"; then
-        install_or_update_cloudflared "$os" "$arch" || true
-      fi
       ;;
   esac
 }
