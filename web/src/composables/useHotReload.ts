@@ -8,6 +8,10 @@ import { onBeforeUnmount, onMounted } from 'vue'
 export function useHotReload() {
   if (typeof window === 'undefined') return
 
+  const host = window.location.hostname
+  const isLocalhost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+  if (!isLocalhost) return
+
   let socket: WebSocket | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let initialBootId: string | null = null
@@ -67,6 +71,11 @@ export function useHotReload() {
 
       ws.onclose = () => {
         if (socket === ws) socket = null
+        // Stop reconnecting if backend rejected the handshake (e.g. compiled binary / production).
+        if (!initialBootId) {
+          disconnect()
+          return
+        }
         scheduleReconnect()
       }
 

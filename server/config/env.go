@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"lifetime/server/version"
 )
 
 // Config holds runtime configuration for Lifetime.
@@ -20,8 +22,10 @@ func Load() Config {
 	_ = godotenv.Load()
 
 	hotReload := strings.EqualFold(getEnv("HOT_RELOAD", "true"), "true")
-	if strings.EqualFold(os.Getenv("APP_ENV"), "production") && os.Getenv("HOT_RELOAD") == "" {
-		hotReload = false
+	if os.Getenv("HOT_RELOAD") == "" {
+		if strings.EqualFold(os.Getenv("APP_ENV"), "production") || version.AppVersion != "v0" {
+			hotReload = false
+		}
 	}
 
 	return Config{

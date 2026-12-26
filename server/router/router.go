@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html/template"
 	"io/fs"
+	"net"
 	"net/http"
 	"path"
 	"strconv"
@@ -74,7 +75,7 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 	bootID := strconv.FormatInt(time.Now().UnixNano(), 36)
 	app.Use("/ws", realtime.WebSocketUpgradeMiddleware())
 	app.Get("/ws/hot-reload", func(c *fiber.Ctx) error {
-		if !hotReload {
+		if !hotReload || !isLocalhostRequest(c) {
 			return c.SendStatus(fiber.StatusForbidden)
 		}
 		return realtime.HotReloadWebSocketHandler(bootID)(c)
@@ -171,6 +172,15 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 	})
 
 	return app
+}
+
+func isLocalhostRequest(c *fiber.Ctx) bool {
+	host := strings.TrimSpace(c.Hostname())
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }
 
 func loadIndexTemplate(webFS fs.FS) *template.Template {
