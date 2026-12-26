@@ -150,6 +150,25 @@ const AvailableYearsSchema = z.object({
   years: z.array(z.number()),
 })
 
+const PublicSettingsSchema = z.object({
+  site_title: z.string(),
+  version: z.string().optional().default('v0'),
+})
+
+let cachedVersionPromise: Promise<string> | null = null
+
+export function fetchAppVersion(): Promise<string> {
+  if (!cachedVersionPromise) {
+    cachedVersionPromise = parseResponse(
+      http.get('public/settings').json(),
+      envelope(PublicSettingsSchema),
+    )
+      .then((res) => res.data.version || 'v0')
+      .catch(() => 'v0')
+  }
+  return cachedVersionPromise
+}
+
 export type DailyRatio = z.infer<typeof DailyRatioSchema>
 export type PublicMonitorSummary = z.infer<typeof PublicMonitorSummarySchema>
 export type PublicStatusOverview = z.infer<typeof PublicStatusOverviewSchema>

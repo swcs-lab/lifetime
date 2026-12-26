@@ -18,13 +18,14 @@ import (
 	"lifetime/server/core/monitor"
 	authService "lifetime/server/modules/auth/service"
 	"lifetime/server/router"
+	"lifetime/server/version"
 )
 
 //go:embed all:web/dist
 var embeddedFrontend embed.FS
 
-// Version is injected at build time via -ldflags="-X main.Version=...".
-var Version = "0.1.0"
+// Version defaults to version.AppVersion ("v0" locally, replaced in CI release builds) and can also be overridden via -ldflags.
+var Version = version.AppVersion
 
 func main() {
 	if len(os.Args) >= 2 && (os.Args[1] == "version" || os.Args[1] == "--version" || os.Args[1] == "-v") {

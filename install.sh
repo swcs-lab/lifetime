@@ -5,10 +5,32 @@ REPO="swcs-lab/lifetime"
 GITHUB_API="https://api.github.com/repos/${REPO}/releases/latest"
 BINARY_NAME="lifetime"
 LAUNCHD_LABEL="tech.swcs.lifetime"
+TMP_DIR=""
+
+cleanup_tmp() {
+  if [ -n "${TMP_DIR:-}" ] && [ -d "${TMP_DIR}" ]; then
+    rm -rf "${TMP_DIR}"
+  fi
+}
+trap cleanup_tmp EXIT
 
 info()  { printf "\033[1;32m==>\033[0m %s\n" "$*"; }
 warn()  { printf "\033[1;33m[warn]\033[0m %s\n" "$*"; }
 error() { printf "\033[1;31m[error]\033[0m %s\n" "$*" >&2; exit 1; }
+
+print_banner() {
+  printf "\033[1;32m"
+  cat <<'EOF'
+  _     ___ _____ _____ _____ ___ __  __ _____
+ | |   |_ _|  ___| ____|_   _|_ _|  \/  | ____|
+ | |    | || |_  |  _|   | |  | || |\/| |  _|
+ | |___ | ||  _| | |___  | |  | || |  | | |___
+ |_____|___|_|   |_____| |_| |___|_|  |_|_____|
+EOF
+  printf "\033[0m"
+  printf "  SWCS Foundation · Self-Hosted Uptime Monitor\n"
+  printf "  https://github.com/%s\n\n" "$REPO"
+}
 
 detect_os() {
   case "$(uname -s)" in
@@ -24,6 +46,14 @@ detect_arch() {
     arm64|aarch64) echo "arm64" ;;
     *)             error "Unsupported architecture: $(uname -m). Lifetime supports amd64 and arm64." ;;
   esac
+}
+
+detect_local_ips() {
+  if command -v ip >/dev/null 2>&1; then
+    ip -4 -o addr show scope global 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | awk '!seen[$0]++' || true
+  elif command -v ifconfig >/dev/null 2>&1; then
+    ifconfig 2>/dev/null | awk '/inet / && $2 != "127.0.0.1" {print $2}' | awk '!seen[$0]++' || true
+  fi
 }
 
 resolve_install_dir() {
@@ -134,7 +164,6 @@ EOF
   sudo systemctl daemon-reload
   sudo systemctl enable lifetime
   sudo systemctl restart lifetime
-  info "Lifetime service is running and enabled on boot (http://127.0.0.1:3000)."
 }
 
 setup_macos_launchd() {
@@ -182,7 +211,6 @@ EOF
 
   launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist"
-  info "Lifetime LaunchAgent is running and enabled on startup (http://127.0.0.1:3000)."
 }
 
 setup_background_fallback() {
@@ -192,7 +220,6 @@ setup_background_fallback() {
   info "Starting Lifetime in background (nohup)..."
   APP_ENV=production PORT=3000 LIFETIME_DB_PATH="${data_dir}/database.db" \
     nohup "$bin_path" > "${data_dir}/lifetime.log" 2>&1 < /dev/null &
-  info "Lifetime started in background (log: ${data_dir}/lifetime.log)."
 }
 
 start_and_enable_service() {
@@ -207,7 +234,63 @@ start_and_enable_service() {
   fi
 }
 
+print_runtime_summary() {
+  local os="$1"
+  local bin_path="$2"
+  local version="$3"
+
+  sleep 1
+  local pid=""
+  pid="$(pgrep -o "$BINARY_NAME" 2>/dev/null || true)"
+
+  local ips primary_ip="127.0.0.1"
+  ips="$(detect_local_ips)"
+  if [ -n "$ips" ]; then
+    primary_ip="$(printf "%s\n" "$ips" | head -n 1)"
+  fi
+
+  printf "\n\033[1;32m================ Lifetime Status ================\033[0m\n"
+  printf "  Version   : %s\n" "$version"
+  printf "  Binary    : %s\n" "$bin_path"
+  printf "  Local URL : http://127.0.0.1:3000\n"
+  if [ -n "$ips" ]; then
+    while IFS= read -r ip_addr; do
+      [ -n "$ip_addr" ] && printf "  Network   : http://%s:3000\n" "$ip_addr"
+    done <<< "$ips"
+  fi
+  printf "  Admin URL : http://%s:3000/login\n" "$primary_ip"
+
+  if [ -n "$pid" ]; then
+    local rss_kb mem_pct rss_mb
+    rss_kb="$(ps -p "$pid" -o rss= 2>/dev/null | tr -d '[:space:]' || echo "0")"
+    mem_pct="$(ps -p "$pid" -o %mem= 2>/dev/null | tr -d '[:space:]' || echo "0.0")"
+    rss_mb="$(awk -v kb="${rss_kb:-0}" 'BEGIN { printf "%.2f", kb/1024 }')"
+    printf "  PID       : %s\n" "$pid"
+    printf "  RAM Usage : %s MB (%s%% MEM)\n" "$rss_mb" "$mem_pct"
+    if [ -r "/proc/${pid}/status" ]; then
+      local vm_rss vm_peak
+      vm_rss="$(awk '/^VmRSS:/ {print $2 " " $3}' "/proc/${pid}/status" 2>/dev/null || true)"
+      vm_peak="$(awk '/^VmPeak:/ {print $2 " " $3}' "/proc/${pid}/status" 2>/dev/null || true)"
+      [ -n "$vm_rss" ] && printf "  Proc Mem  : VmRSS %s | VmPeak %s\n" "$vm_rss" "${vm_peak:-n/a}"
+    fi
+  else
+    warn "Lifetime process PID not detected yet."
+  fi
+
+  printf "\n  Commands:\n"
+  printf "    lifetime version\n"
+  printf "    lifetime reset totp\n"
+  if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1; then
+    printf "    systemctl status lifetime\n"
+    printf "    journalctl -u lifetime -f\n"
+  elif [ "$os" = "darwin" ]; then
+    printf "    launchctl list | grep lifetime\n"
+  fi
+  printf "=================================================\n"
+}
+
 main() {
+  print_banner
   command -v curl >/dev/null 2>&1 || error "curl is required to install Lifetime."
 
   local os arch asset_name latest_tag
@@ -245,6 +328,7 @@ main() {
     if [ "$current_version" = "$latest_tag" ]; then
       info "Lifetime is already up to date (${latest_tag}). Ensuring service is running..."
       start_and_enable_service "$os" "$existing_bin"
+      print_runtime_summary "$os" "$existing_bin" "$current_version"
       exit 0
     fi
     is_upgrade=true
@@ -253,18 +337,16 @@ main() {
     info "Installing Lifetime ${latest_tag}..."
   fi
 
-  local tmp_dir
-  tmp_dir="$(mktemp -d)"
-  trap 'rm -rf "$tmp_dir"' EXIT
+  TMP_DIR="$(mktemp -d)"
 
   local base_url="https://github.com/${REPO}/releases/download/${latest_tag}"
   info "Downloading ${asset_name}..."
-  curl -fsSL "${base_url}/${asset_name}" -o "${tmp_dir}/${BINARY_NAME}"
-  if curl -fsSL "${base_url}/checksums.txt" -o "${tmp_dir}/checksums.txt" 2>/dev/null; then
-    verify_checksum "${tmp_dir}/${BINARY_NAME}" "${tmp_dir}/checksums.txt" "$asset_name"
+  curl -fsSL "${base_url}/${asset_name}" -o "${TMP_DIR}/${BINARY_NAME}"
+  if curl -fsSL "${base_url}/checksums.txt" -o "${TMP_DIR}/checksums.txt" 2>/dev/null; then
+    verify_checksum "${TMP_DIR}/${BINARY_NAME}" "${TMP_DIR}/checksums.txt" "$asset_name"
   fi
 
-  chmod +x "${tmp_dir}/${BINARY_NAME}"
+  chmod +x "${TMP_DIR}/${BINARY_NAME}"
 
   stop_service_if_running "$os"
 
@@ -277,11 +359,11 @@ main() {
   target_path="${install_dir}/${BINARY_NAME}"
 
   if [ -w "$install_dir" ] 2>/dev/null || { [ ! -e "$install_dir" ] && mkdir -p "$install_dir" 2>/dev/null; }; then
-    mv -f "${tmp_dir}/${BINARY_NAME}" "$target_path"
+    mv -f "${TMP_DIR}/${BINARY_NAME}" "$target_path"
   else
     info "Elevated permissions required to install to ${install_dir}..."
     sudo mkdir -p "$install_dir"
-    sudo mv -f "${tmp_dir}/${BINARY_NAME}" "$target_path"
+    sudo mv -f "${TMP_DIR}/${BINARY_NAME}" "$target_path"
     sudo chmod +x "$target_path"
   fi
 
@@ -295,6 +377,7 @@ main() {
   else
     info "Lifetime installed successfully (${installed_ver}) at ${target_path}."
   fi
+  print_runtime_summary "$os" "$target_path" "$installed_ver"
 }
 
 main "$@"

@@ -94,6 +94,10 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Inject release version into server/version/version.go
+        run: |
+          printf 'package version\n\n// AppVersion holds the application build version.\nvar AppVersion = "%s"\n' "${{ needs.prepare.outputs.version }}" > server/version/version.go
+
       - name: Build and push multi-arch Docker image
         uses: docker/build-push-action@v6
         with:
@@ -146,6 +150,10 @@ jobs:
       - name: Install frontend dependencies
         working-directory: web
         run: npm ci --legacy-peer-deps
+
+      - name: Inject release version into server/version/version.go
+        run: |
+          printf 'package version\n\n// AppVersion holds the application build version.\nvar AppVersion = "%s"\n' "${{ needs.prepare.outputs.version }}" > server/version/version.go
 
       - name: Build single-file release binaries (CGO_ENABLED=0)
         run: ./.agents/scripts/build_release.sh "${{ needs.prepare.outputs.version }}"

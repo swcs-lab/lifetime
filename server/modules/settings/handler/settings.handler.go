@@ -7,6 +7,7 @@ import (
 	"lifetime/server/core/response"
 	"lifetime/server/modules/settings/model"
 	"lifetime/server/modules/settings/service"
+	"lifetime/server/version"
 )
 
 // Handler exposes settings HTTP endpoints.
@@ -27,6 +28,7 @@ func New(svc *service.Service) *Handler {
 func (h *Handler) GetPublic(c *fiber.Ctx) error {
 	return response.Success(c, fiber.Map{
 		"site_title": h.svc.Get(c.UserContext(), "site_title", "Lifetime Status"),
+		"version":    version.AppVersion,
 	})
 }
 

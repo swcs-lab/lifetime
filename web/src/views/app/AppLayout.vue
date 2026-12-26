@@ -15,9 +15,10 @@ import {
   Sun,
   X,
 } from 'lucide-vue-next'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import logoSvg from '@/assets/logo.svg'
+import { fetchAppVersion } from '@/services/status.service'
 import { useAuthStore } from '@/stores/authStore'
 import { useThemeStore } from '@/stores/themeStore'
 
@@ -27,6 +28,11 @@ const authStore = useAuthStore()
 const themeStore = useThemeStore()
 
 const mobileOpen = ref(false)
+const appVersion = ref('')
+
+onMounted(async () => {
+  appVersion.value = await fetchAppVersion()
+})
 
 const navItems = [
   { label: 'Dashboard', to: '/app/dashboard', icon: LayoutDashboard },
@@ -104,7 +110,15 @@ function handleLogout() {
             class="w-8 h-8 rounded-lg object-cover shadow-sm"
           />
           <div>
-            <div class="font-bold text-[16px] leading-tight dark:text-white">Lifetime</div>
+            <div class="flex items-center gap-1.5">
+              <span class="font-bold text-[16px] leading-tight dark:text-white">Lifetime</span>
+              <span
+                v-if="appVersion"
+                class="inline-flex items-center px-1.5 py-0.5 rounded bg-[#10b981]/10 border border-[#10b981]/25 text-[10px] font-semibold text-[#059669] dark:text-[#34d399]"
+              >
+                {{ appVersion }}
+              </span>
+            </div>
             <div class="text-[11px] text-[#687790] dark:text-[#94a3b8]">SWCS Foundation</div>
           </div>
         </RouterLink>

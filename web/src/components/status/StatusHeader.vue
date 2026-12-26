@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { LayoutDashboard, LogIn, Moon, RefreshCw, Sun } from 'lucide-vue-next'
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import logoSvg from '@/assets/logo.svg'
+import { fetchAppVersion } from '@/services/status.service'
 import { useAuthStore } from '@/stores/authStore'
 import { useThemeStore } from '@/stores/themeStore'
 
@@ -26,6 +27,11 @@ const route = useRoute()
 const authStore = useAuthStore()
 const themeStore = useThemeStore()
 const isLoggedIn = computed(() => authStore.isAuthenticated && !authStore.mustChangePassword)
+const appVersion = ref('')
+
+onMounted(async () => {
+  appVersion.value = await fetchAppVersion()
+})
 </script>
 
 <template>
@@ -43,11 +49,19 @@ const isLoggedIn = computed(() => authStore.isAuthenticated && !authStore.mustCh
             class="w-9 h-9 rounded-xl object-cover shadow-sm shrink-0"
           />
           <div class="min-w-0">
-            <h1
-              class="text-[17px] sm:text-[19px] font-bold tracking-tight text-[#131a26] dark:text-white truncate"
-            >
-              {{ title }}
-            </h1>
+            <div class="flex items-center gap-2 min-w-0">
+              <h1
+                class="text-[17px] sm:text-[19px] font-bold tracking-tight text-[#131a26] dark:text-white truncate"
+              >
+                {{ title }}
+              </h1>
+              <span
+                v-if="appVersion"
+                class="inline-flex items-center px-1.5 py-0.5 rounded-md bg-[#10b981]/10 border border-[#10b981]/25 text-[11px] font-semibold text-[#059669] dark:text-[#34d399] shrink-0"
+              >
+                {{ appVersion }}
+              </span>
+            </div>
             <p class="text-[11px] text-[#687790] dark:text-[#94a3b8] leading-none mt-0.5">
               SWCS Foundation · Real-Time Monitoring
             </p>
