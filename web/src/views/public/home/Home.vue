@@ -33,12 +33,15 @@ const { data: feed } = useQuery({
 })
 
 watch(
-  () => [overview.value?.down_count, statusStore.soundUnlocked] as const,
-  ([downCount, unlocked]) => {
-    if (unlocked && (downCount ?? 0) > 0) {
-      statusStore.playAlarm()
-    }
+  () => [
+    (overview.value?.down_count ?? 0) > 0,
+    statusStore.soundUnlocked,
+    statusStore.alertSoundEnabled,
+  ] as const,
+  ([hasDown]) => {
+    statusStore.syncAlarmState(hasDown)
   },
+  { immediate: true },
 )
 
 let timer: number | undefined
@@ -53,6 +56,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
+  statusStore.stopAlarm()
 })
 
 const firstMonitorId = computed(() => overview.value?.monitors[0]?.id ?? null)
@@ -249,6 +253,41 @@ const formattedUpdated = computed(() => {
             <div class="sm:pl-4">
               <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
                 {{ overview?.overall_uptime.last_90_days ?? '0.000%' }}
+              </div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 90 days</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Overall Latency -->
+      <section class="mb-7">
+        <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white mb-3">Overall Latency</h2>
+        <div class="status-card p-5">
+          <div
+            class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:divide-x sm:divide-[#e5e5e5] dark:sm:divide-[#243044]"
+          >
+            <div class="sm:pr-4">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_latency?.last_24_hours_ms ?? 0 }} ms
+              </div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 24 hours</div>
+            </div>
+            <div class="sm:px-4">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_latency?.last_7_days_ms ?? 0 }} ms
+              </div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 7 days</div>
+            </div>
+            <div class="sm:px-4">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_latency?.last_30_days_ms ?? 0 }} ms
+              </div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 30 days</div>
+            </div>
+            <div class="sm:pl-4">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_latency?.last_90_days_ms ?? 0 }} ms
               </div>
               <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 90 days</div>
             </div>

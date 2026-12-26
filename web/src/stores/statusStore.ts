@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import alarmSoundUrl from '@/assets/alarm.wav'
+import alarmSoundUrl from '@/assets/red-siren-alert.mp3'
 
 const SOUND_KEY = 'lifetime_alert_sound'
 
@@ -13,13 +13,13 @@ export const useStatusStore = defineStore('status', () => {
   const countdown = ref(60)
 
   let audioEl: HTMLAudioElement | null = null
-  let lastPlayedAt = 0
 
   function getAudio(): HTMLAudioElement | null {
     if (typeof window === 'undefined') return null
     if (!audioEl) {
       audioEl = new Audio(alarmSoundUrl)
       audioEl.preload = 'auto'
+      audioEl.loop = true
     }
     return audioEl
   }
@@ -29,6 +29,12 @@ export const useStatusStore = defineStore('status', () => {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(SOUND_KEY, val ? 'true' : 'false')
     }
+  }
+
+  function stopAlarm() {
+    if (!audioEl) return
+    audioEl.pause()
+    audioEl.currentTime = 0
   }
 
   async function unlockAudio() {
@@ -51,6 +57,7 @@ export const useStatusStore = defineStore('status', () => {
   function muteAndContinue() {
     persistSound(false)
     soundUnlocked.value = true
+    stopAlarm()
   }
 
   function toggleAlertSound() {
@@ -58,18 +65,20 @@ export const useStatusStore = defineStore('status', () => {
     persistSound(next)
     if (next) {
       void unlockAudio()
+    } else {
+      stopAlarm()
     }
   }
 
-  function playAlarm() {
-    if (!alertSoundEnabled.value || !soundUnlocked.value) return
-    const now = Date.now()
-    if (now - lastPlayedAt < 15000) return
-    lastPlayedAt = now
-    const audio = getAudio()
-    if (audio) {
-      audio.currentTime = 0
-      void audio.play().catch(() => {})
+  function syncAlarmState(hasDown: boolean) {
+    if (hasDown && alertSoundEnabled.value && soundUnlocked.value) {
+      const audio = getAudio()
+      if (audio && audio.paused) {
+        audio.currentTime = 0
+        void audio.play().catch(() => {})
+      }
+    } else {
+      stopAlarm()
     }
   }
 
@@ -105,7 +114,8 @@ export const useStatusStore = defineStore('status', () => {
     unlockAudio,
     muteAndContinue,
     toggleAlertSound,
-    playAlarm,
+    syncAlarmState,
+    stopAlarm,
     toggleFullscreen,
     resetCountdown,
     tickCountdown,

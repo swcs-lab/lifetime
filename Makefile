@@ -1,4 +1,4 @@
-.PHONY: dev build run lint test verify
+.PHONY: dev build run lint test verify run-backend-test
 
 dev:
 	cd web && npm run dev
@@ -18,3 +18,6 @@ test:
 
 verify:
 	./.agents/scripts/verify.sh
+
+run-backend-test:
+	go run ./examples/backend-test

@@ -77,6 +77,7 @@ func (s *Service) GetPublicMonitorList(ctx context.Context, page, limit int) (*m
 		TotalCount:     totalCount,
 		LatestDowntime: s.findLatestDowntime(ctx, 0),
 		OverallUptime:  s.computeOverallUptime(ctx, 0, now),
+		OverallLatency: s.computeOverallLatency(ctx, 0, now),
 		Monitors:       summaries,
 		Page:           page,
 		Limit:          limit,
@@ -443,6 +444,27 @@ func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now ti
 		})
 	}
 	return out
+}
+
+func (s *Service) computeOverallLatency(ctx context.Context, monitorID uint, now time.Time) model.OverallLatency {
+	return model.OverallLatency{
+		Last24HoursMs: s.computeLatencyWindow(ctx, monitorID, now.Add(-24*time.Hour), now),
+		Last7DaysMs:   s.computeLatencyWindow(ctx, monitorID, now.AddDate(0, 0, -7), now),
+		Last30DaysMs:  s.computeLatencyWindow(ctx, monitorID, now.AddDate(0, 0, -30), now),
+		Last90DaysMs:  s.computeLatencyWindow(ctx, monitorID, now.AddDate(0, 0, -90), now),
+	}
+}
+
+func (s *Service) computeLatencyWindow(ctx context.Context, monitorID uint, from, to time.Time) int64 {
+	var avg float64
+	q := s.db.WithContext(ctx).Model(&model.MonitorCheck{}).
+		Select("COALESCE(AVG(response_time_ms), 0)").
+		Where("checked_at BETWEEN ? AND ? AND status = ?", from, to, "up")
+	if monitorID > 0 {
+		q = q.Where("monitor_id = ?", monitorID)
+	}
+	_ = q.Scan(&avg).Error
+	return int64(math.Round(avg))
 }
 
 func (s *Service) computeOverallUptime(ctx context.Context, monitorID uint, now time.Time) model.OverallUptime {

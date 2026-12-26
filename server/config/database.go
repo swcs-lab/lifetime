@@ -44,6 +44,7 @@ func NewDatabase(dbPath string) (*gorm.DB, error) {
 			Colorful:                  true,
 		},
 	)
+	logger.Default = gormLogger
 
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger: gormLogger,

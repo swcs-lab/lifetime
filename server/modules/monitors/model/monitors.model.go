@@ -85,6 +85,14 @@ type OverallUptime struct {
 	Last90Days  string `json:"last_90_days"`
 }
 
+// OverallLatency summarizes average response time (ms) across standard windows.
+type OverallLatency struct {
+	Last24HoursMs int64 `json:"last_24_hours_ms"`
+	Last7DaysMs   int64 `json:"last_7_days_ms"`
+	Last30DaysMs  int64 `json:"last_30_days_ms"`
+	Last90DaysMs  int64 `json:"last_90_days_ms"`
+}
+
 // PublicMonitorSummary is one row on the `/` status page.
 type PublicMonitorSummary struct {
 	ID                 uint         `json:"id"`
@@ -117,6 +125,7 @@ type PublicStatusOverview struct {
 	TotalCount     int                    `json:"total_count"`
 	LatestDowntime *LatestDowntime        `json:"latest_downtime,omitempty"`
 	OverallUptime  OverallUptime          `json:"overall_uptime"`
+	OverallLatency OverallLatency         `json:"overall_latency"`
 	Monitors       []PublicMonitorSummary `json:"monitors"`
 	Page           int                    `json:"page"`
 	Limit          int                    `json:"limit"`

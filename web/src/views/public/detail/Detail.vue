@@ -33,12 +33,15 @@ const { data: detail, isPending, refetch } = useQuery({
 })
 
 watch(
-  () => [detail.value?.monitor.status, statusStore.soundUnlocked] as const,
-  ([status, unlocked]) => {
-    if (unlocked && status === 'down') {
-      statusStore.playAlarm()
-    }
+  () => [
+    detail.value?.monitor.status === 'down',
+    statusStore.soundUnlocked,
+    statusStore.alertSoundEnabled,
+  ] as const,
+  ([isDown]) => {
+    statusStore.syncAlarmState(isDown)
   },
+  { immediate: true },
 )
 
 let timer: number | undefined
@@ -53,6 +56,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (timer) window.clearInterval(timer)
+  statusStore.stopAlarm()
 })
 
 const formattedUpdated = computed(() => {

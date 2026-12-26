@@ -16,6 +16,13 @@ const OverallUptimeSchema = z.object({
   last_90_days: z.string(),
 })
 
+const OverallLatencySchema = z.object({
+  last_24_hours_ms: z.number(),
+  last_7_days_ms: z.number(),
+  last_30_days_ms: z.number(),
+  last_90_days_ms: z.number(),
+})
+
 const PublicMonitorSummarySchema = z.object({
   id: z.number(),
   group_id: z.number().optional().default(0),
@@ -47,6 +54,7 @@ const PublicStatusOverviewSchema = z.object({
   total_count: z.number(),
   latest_downtime: LatestDowntimeSchema,
   overall_uptime: OverallUptimeSchema,
+  overall_latency: OverallLatencySchema.optional(),
   monitors: z.array(PublicMonitorSummarySchema),
   page: z.number(),
   limit: z.number(),
