@@ -224,7 +224,7 @@ func (e *Engine) runProbe(ctx context.Context, m model.Monitor) (bool, int, stri
 		var d net.Dialer
 		conn, err := d.DialContext(ctx, "tcp", m.Target)
 		if err != nil {
-			return false, 333333, "Connection Failed", err.Error()
+			return false, 0, "Connection Failed", "TCP connection failed or timed out."
 		}
 		_ = conn.Close()
 		return true, 200, "OK", "TCP connection established."
@@ -232,11 +232,7 @@ func (e *Engine) runProbe(ctx context.Context, m model.Monitor) (bool, int, stri
 	case "dns":
 		addrs, err := net.DefaultResolver.LookupHost(ctx, m.Target)
 		if err != nil || len(addrs) == 0 {
-			msg := "DNS lookup failed"
-			if err != nil {
-				msg = err.Error()
-			}
-			return false, 53, "DNS Error", msg
+			return false, 53, "DNS Error", "DNS lookup failed."
 		}
 		return true, 200, "OK", fmt.Sprintf("Resolved %d record(s).", len(addrs))
 
@@ -248,7 +244,7 @@ func (e *Engine) runProbe(ctx context.Context, m model.Monitor) (bool, int, stri
 		var d net.Dialer
 		conn, err := d.DialContext(ctx, "tcp", host)
 		if err != nil {
-			return false, 333333, "Ping Timeout", err.Error()
+			return false, 0, "Ping Timeout", "Ping request timed out."
 		}
 		_ = conn.Close()
 		return true, 200, "OK", "Host reachable."
@@ -256,12 +252,12 @@ func (e *Engine) runProbe(ctx context.Context, m model.Monitor) (bool, int, stri
 	default: // http
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.Target, nil)
 		if err != nil {
-			return false, 0, "Invalid URL", err.Error()
+			return false, 0, "Invalid URL", "Invalid monitor URL configuration."
 		}
 		req.Header.Set("User-Agent", "Lifetime-Uptime-Monitor/1.0")
 		resp, err := e.client.Do(req)
 		if err != nil {
-			return false, 333333, "Connection Timeout", err.Error()
+			return false, 0, "Connection Timeout", "Connection timed out or service unreachable."
 		}
 		defer func() { _ = resp.Body.Close() }()
 

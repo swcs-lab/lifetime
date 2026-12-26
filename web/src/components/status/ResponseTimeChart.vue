@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 interface Point {
   timestamp: string
   value_ms: number
+  status?: string
 }
 
 interface Props {
@@ -12,6 +13,13 @@ interface Props {
 
 const props = defineProps<Props>()
 const hoveredIndex = ref<number | null>(null)
+
+function pointColor(pt: Point): string {
+  if (pt.status === 'down') return '#df484a'
+  if (pt.value_ms > 500) return '#df484a'
+  if (pt.value_ms > 200) return '#f59e0b'
+  return '#3bd671'
+}
 
 const width = 900
 const height = 180
@@ -76,7 +84,9 @@ const areaPath = computed(() => {
         class="pointer-events-none absolute -translate-x-1/2 -translate-y-[calc(100%+12px)] z-30 whitespace-nowrap rounded-lg bg-[#131a26] dark:bg-[#0b0f17] border border-white/10 px-3 py-1.5 text-[12px] text-white shadow-lg"
       >
         <div class="text-white/75">{{ hoveredPoint.timestamp }}</div>
-        <div class="font-bold text-[#3bd671]">{{ hoveredPoint.value_ms }} ms</div>
+        <div class="font-bold" :style="{ color: pointColor(hoveredPoint) }">
+          {{ hoveredPoint.status === 'down' ? 'Timeout (0 ms)' : `${hoveredPoint.value_ms} ms` }}
+        </div>
         <div
           class="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-[#131a26]"
         />
@@ -133,7 +143,7 @@ const areaPath = computed(() => {
           :cx="c.x"
           :cy="c.y"
           :r="hoveredIndex === i ? 6 : 3"
-          fill="#3bd671"
+          :fill="pointColor(c)"
           stroke="#ffffff"
           stroke-width="1.5"
           class="cursor-pointer transition-all"

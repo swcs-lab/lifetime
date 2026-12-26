@@ -190,7 +190,7 @@ function exportCsv() {
             </td>
             <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ ev.date }}</td>
             <td class="py-3 px-4 text-[#131a26] dark:text-white">
-              {{ ev.reason_code }} {{ ev.reason_short }}
+              <template v-if="ev.reason_code">{{ ev.reason_code }} </template>{{ ev.reason_short }}
             </td>
             <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ ev.duration }}</td>
           </tr>

@@ -48,3 +48,6 @@ graphify-out/
 .DS_Store
 *.sw?
 .idea/
+
+# Secrets
+credential.txt

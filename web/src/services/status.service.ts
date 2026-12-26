@@ -25,6 +25,7 @@ const OverallLatencySchema = z.object({
 
 const PublicMonitorSummarySchema = z.object({
   id: z.number(),
+  uuid: z.string().optional().default(''),
   group_id: z.number().optional().default(0),
   name: z.string(),
   type: z.string(),
@@ -88,6 +89,7 @@ const PublicMonitorDetailSchema = z.object({
       z.object({
         timestamp: z.string(),
         value_ms: z.number(),
+        status: z.string().optional().default('up'),
       }),
     ),
   }),
@@ -100,12 +102,14 @@ const PublicMonitorDetailSchema = z.object({
 const PublicMonitorCalendarSchema = z.object({
   monitor: z.object({
     id: z.number(),
+    uuid: z.string().optional().default(''),
     name: z.string(),
     status: z.string(),
   }),
   monitors: z.array(
     z.object({
       id: z.number(),
+      uuid: z.string().optional().default(''),
       name: z.string(),
       status: z.string(),
     }),

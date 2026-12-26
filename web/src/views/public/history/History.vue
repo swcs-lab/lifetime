@@ -107,7 +107,7 @@ const { data: feed, isPending } = useQuery({
                   {{ ev.label }}
                 </span>
                 <RouterLink
-                  :to="`/${ev.monitor_id}`"
+                  :to="`/server/${ev.monitor_id}`"
                   class="font-bold text-[#131a26] dark:text-white hover:underline"
                 >
                   {{ ev.monitor_name }}
@@ -117,7 +117,7 @@ const { data: feed, isPending } = useQuery({
             </div>
             <p class="mt-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8]">
               <strong class="text-[#131a26] dark:text-white">
-                {{ ev.reason_code }} {{ ev.reason_short }}
+                <template v-if="ev.reason_code">{{ ev.reason_code }} </template>{{ ev.reason_short }}
               </strong>
               — {{ ev.reason_full }}
               <span v-if="ev.duration && ev.duration !== '0 seconds'" class="ml-1">

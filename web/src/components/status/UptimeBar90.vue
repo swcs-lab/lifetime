@@ -25,8 +25,12 @@ function barColor(color: string): string {
   switch (color) {
     case 'green':
       return 'bg-[#3bd671] hover:bg-[#26b859]'
+    case 'lime':
+      return 'bg-[#84cc16] hover:bg-[#65a30d]'
     case 'orange':
       return 'bg-[#f59e0b] hover:bg-[#d97706]'
+    case 'deep-orange':
+      return 'bg-[#f97316] hover:bg-[#ea580c]'
     case 'red':
       return 'bg-[#df484a] hover:bg-[#d02427]'
     default:
@@ -37,7 +41,9 @@ function barColor(color: string): string {
 function statusText(item: DailyRatio): string {
   if (item.label === 'none') return 'No data'
   if (item.color === 'red') return 'Outage'
+  if (item.color === 'deep-orange') return 'Partial Outage'
   if (item.color === 'orange') return 'Degraded'
+  if (item.color === 'lime') return 'Minor Dip'
   return 'Operational'
 }
 </script>
@@ -56,7 +62,9 @@ function statusText(item: DailyRatio): string {
           class="inline-block w-2 h-2 rounded-full"
           :class="{
             'bg-[#3bd671]': hovered.color === 'green',
+            'bg-[#84cc16]': hovered.color === 'lime',
             'bg-[#f59e0b]': hovered.color === 'orange',
+            'bg-[#f97316]': hovered.color === 'deep-orange',
             'bg-[#df484a]': hovered.color === 'red',
             'bg-[#9ca3af]': hovered.label === 'none',
           }"

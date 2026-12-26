@@ -332,7 +332,7 @@ const groupedMonitors = computed(() => {
               />
               <div class="min-w-0">
                 <RouterLink
-                  :to="`/${m.id}`"
+                  :to="`/server/${m.uuid || m.id}`"
                   class="font-semibold text-[14px] text-[#131a26] dark:text-white hover:text-[#10b981] truncate block"
                 >
                   {{ m.name }}

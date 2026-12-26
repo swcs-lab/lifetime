@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strconv"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -118,10 +120,24 @@ func (s *Service) GetPublicMonitorList(ctx context.Context, year, page, limit in
 	}, nil
 }
 
-// GetPublicMonitorDetail returns `/:id` data for the requested year.
-func (s *Service) GetPublicMonitorDetail(ctx context.Context, year int, monitorID uint, eventPage, eventLimit int) (*model.PublicMonitorDetail, error) {
+func (s *Service) findMonitorByIdentifier(ctx context.Context, identifier string) (model.Monitor, error) {
 	var m model.Monitor
-	if err := s.db.WithContext(ctx).First(&m, monitorID).Error; err != nil {
+	trimmed := strings.TrimSpace(identifier)
+	if trimmed == "" {
+		return m, gorm.ErrRecordNotFound
+	}
+	if id, err := strconv.ParseUint(trimmed, 10, 64); err == nil && id > 0 {
+		err = s.db.WithContext(ctx).First(&m, uint(id)).Error
+		return m, err
+	}
+	err := s.db.WithContext(ctx).Where("uuid = ?", trimmed).First(&m).Error
+	return m, err
+}
+
+// GetPublicMonitorDetail returns `/server/:id` data for the requested year.
+func (s *Service) GetPublicMonitorDetail(ctx context.Context, year int, identifier string, eventPage, eventLimit int) (*model.PublicMonitorDetail, error) {
+	m, err := s.findMonitorByIdentifier(ctx, identifier)
+	if err != nil {
 		return nil, err
 	}
 
@@ -175,13 +191,13 @@ func (s *Service) GetPublicMonitorDetail(ctx context.Context, year int, monitorI
 }
 
 // GetPublicMonitorCalendar returns daily ratios across the requested number of days for the selected year.
-func (s *Service) GetPublicMonitorCalendar(ctx context.Context, year int, monitorID uint, days int) (map[string]any, error) {
+func (s *Service) GetPublicMonitorCalendar(ctx context.Context, year int, identifier string, days int) (map[string]any, error) {
 	if days <= 0 || days > 366 {
 		days = 365
 	}
 
-	var m model.Monitor
-	if err := s.db.WithContext(ctx).First(&m, monitorID).Error; err != nil {
+	m, err := s.findMonitorByIdentifier(ctx, identifier)
+	if err != nil {
 		return nil, err
 	}
 
@@ -191,7 +207,7 @@ func (s *Service) GetPublicMonitorCalendar(ctx context.Context, year int, monito
 	}
 
 	var all []model.Monitor
-	_ = s.db.WithContext(ctx).Select("id", "name", "status").Order("id ASC").Find(&all).Error
+	_ = s.db.WithContext(ctx).Select("id", "uuid", "name", "status").Order("id ASC").Find(&all).Error
 
 	refNow := referenceTimeForYear(resolvedYear)
 	ratios := s.computeDailyRatios(ctx, recDB, m.ID, refNow, days)
@@ -200,6 +216,7 @@ func (s *Service) GetPublicMonitorCalendar(ctx context.Context, year int, monito
 		"year": resolvedYear,
 		"monitor": map[string]any{
 			"id":     m.ID,
+			"uuid":   m.UUID,
 			"name":   m.Name,
 			"status": m.Status,
 		},
@@ -424,6 +441,7 @@ func (s *Service) buildMonitorSummary(ctx context.Context, recDB *gorm.DB, m mod
 
 	return model.PublicMonitorSummary{
 		ID:                 m.ID,
+		UUID:               m.UUID,
 		GroupID:            m.GroupID,
 		Name:               m.Name,
 		Type:               typeLabel,
@@ -485,10 +503,14 @@ func (s *Service) computeDailyRatios(ctx context.Context, recDB *gorm.DB, monito
 			avgLat = agg.latencySum / int64(agg.up)
 		}
 		label, color := "excellent", "green"
-		if pct < 95.0 {
+		if pct < 80.0 {
 			label, color = "danger", "red"
-		} else if pct < 100.0 {
+		} else if pct < 95.0 {
+			label, color = "degraded", "deep-orange"
+		} else if pct < 99.0 {
 			label, color = "warning", "orange"
+		} else if pct < 100.0 {
+			label, color = "good", "lime"
 		}
 		out = append(out, model.DailyRatio{
 			Date:         d,
@@ -554,8 +576,8 @@ func (s *Service) buildResponseTimeSummary(ctx context.Context, recDB *gorm.DB, 
 	since := now.AddDate(0, 0, -90)
 	var checks []model.MonitorCheck
 	_ = recDB.WithContext(ctx).
-		Select("response_time_ms", "checked_at").
-		Where("monitor_id = ? AND status = ? AND checked_at >= ?", monitorID, "up", since).
+		Select("status, response_time_ms, checked_at").
+		Where("monitor_id = ? AND checked_at >= ?", monitorID, since).
 		Order("checked_at ASC").
 		Limit(240).
 		Find(&checks).Error
@@ -565,25 +587,36 @@ func (s *Service) buildResponseTimeSummary(ctx context.Context, recDB *gorm.DB, 
 	}
 
 	var sum, minVal, maxVal int64
-	minVal = checks[0].ResponseTimeMs
+	var upCount int64
 	points := make([]model.ResponseTimePoint, 0, len(checks))
 	for i := range checks {
 		v := checks[i].ResponseTimeMs
-		sum += v
-		if v < minVal {
-			minVal = v
-		}
-		if v > maxVal {
-			maxVal = v
+		if checks[i].Status == "down" {
+			v = 0
+		} else {
+			if upCount == 0 || v < minVal {
+				minVal = v
+			}
+			if v > maxVal {
+				maxVal = v
+			}
+			sum += v
+			upCount++
 		}
 		points = append(points, model.ResponseTimePoint{
 			Timestamp: checks[i].CheckedAt.Local().Format("2006-01-02 15:04:05"),
 			ValueMs:   v,
+			Status:    checks[i].Status,
 		})
 	}
 
+	avgMs := int64(0)
+	if upCount > 0 {
+		avgMs = sum / upCount
+	}
+
 	return model.ResponseTimeSummary{
-		AvgMs:  sum / int64(len(checks)),
+		AvgMs:  avgMs,
 		MaxMs:  maxVal,
 		MinMs:  minVal,
 		Points: points,
@@ -614,6 +647,14 @@ func toPublicEventItem(ev model.MonitorEvent) model.PublicEventItem {
 	case "paused":
 		cls = "paused"
 	}
+	reasonCode := strings.TrimSpace(ev.ReasonCode)
+	if reasonCode == "333333" || reasonCode == "0" {
+		reasonCode = ""
+	}
+	reasonFull := ev.ReasonFull
+	if strings.Contains(reasonFull, `Get "`) || strings.Contains(reasonFull, "dial tcp") || strings.Contains(reasonFull, "localhost") {
+		reasonFull = "Connection timed out or service unreachable."
+	}
 	return model.PublicEventItem{
 		ID:          ev.ID,
 		MonitorID:   ev.MonitorID,
@@ -623,9 +664,9 @@ func toPublicEventItem(ev model.MonitorEvent) model.PublicEventItem {
 		Date:        ev.StartedAt.Local().Format("January 02, 2006, 15:04"),
 		DateISO:     ev.StartedAt.UTC().Format(time.RFC3339),
 		Duration:    formatDuration(ev.DurationSeconds),
-		ReasonCode:  ev.ReasonCode,
+		ReasonCode:  reasonCode,
 		ReasonShort: ev.ReasonShort,
-		ReasonFull:  ev.ReasonFull,
+		ReasonFull:  reasonFull,
 	}
 }
 

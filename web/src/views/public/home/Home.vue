@@ -53,7 +53,7 @@ watch(
 
 let timer: number | undefined
 onMounted(() => {
-  statusStore.resetCountdown(60)
+  statusStore.resetCountdown()
   timer = window.setInterval(() => {
     if (statusStore.tickCountdown()) {
       void refetch()
@@ -66,7 +66,11 @@ onUnmounted(() => {
   statusStore.stopAlarm()
 })
 
-const firstMonitorId = computed(() => overview.value?.monitors[0]?.id ?? null)
+const firstMonitorUuid = computed(() => {
+  const first = overview.value?.monitors[0]
+  if (!first) return null
+  return first.uuid || String(first.id)
+})
 
 const groupedMonitors = computed(() => {
   const map = new Map<string, PublicMonitorSummary[]>()
@@ -153,14 +157,38 @@ const formattedUpdated = computed(() => {
           <div class="flex items-center gap-3">
             <YearSelect v-model="selectedYear" />
             <RouterLink
-              v-if="firstMonitorId"
-              :to="`/${firstMonitorId}/calendar`"
+              v-if="firstMonitorUuid"
+              :to="`/server/${firstMonitorUuid}/calendar`"
               class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
             >
               <CalendarIcon class="w-4 h-4" />
               <span>Calendar</span>
             </RouterLink>
           </div>
+        </div>
+
+        <!-- Color Gradation Legend -->
+        <div
+          class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#687790] dark:text-[#94a3b8] mb-3"
+        >
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-[2px] bg-[#3bd671]" /> 100% Operational
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-[2px] bg-[#84cc16]" /> 99%+ Minor
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-[2px] bg-[#f59e0b]" /> 95%+ Degraded
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-[2px] bg-[#f97316]" /> 80%+ Partial
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-[2px] bg-[#df484a]" /> &lt;80% Outage
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-[2px] bg-[#e5e5e5] dark:bg-[#243044]" /> No data
+          </span>
         </div>
 
         <div v-if="isPending" class="status-card p-6 space-y-4">
@@ -196,7 +224,7 @@ const formattedUpdated = computed(() => {
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <RouterLink
-                      :to="`/${m.id}`"
+                      :to="`/server/${m.uuid || m.id}`"
                       class="text-[16px] font-bold text-[#131a26] dark:text-white hover:text-[#26b859] transition-colors truncate"
                     >
                       {{ m.name }}
@@ -339,7 +367,7 @@ const formattedUpdated = computed(() => {
                   {{ ev.label }}
                 </span>
                 <RouterLink
-                  :to="`/${ev.monitor_id}`"
+                  :to="`/server/${ev.monitor_id}`"
                   class="font-bold text-[#131a26] dark:text-white hover:underline"
                 >
                   {{ ev.monitor_name }}

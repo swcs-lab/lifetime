@@ -136,7 +136,7 @@ const formattedUpdated = computed(() => {
           <div class="flex items-center gap-3">
             <YearSelect v-model="selectedYear" />
             <RouterLink
-              :to="`/${monitorId}/calendar`"
+              :to="`/server/${monitorId}/calendar`"
               class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white"
             >
               <CalendarIcon class="w-4 h-4" />
@@ -258,8 +258,13 @@ const formattedUpdated = computed(() => {
                 </td>
                 <td class="py-3 px-4 text-[#131a26] dark:text-white">{{ ev.date }}</td>
                 <td class="py-3 px-4">
-                  <span class="font-medium text-[#131a26] dark:text-white">{{ ev.reason_code }}</span>
-                  <span class="text-[#687790] dark:text-[#94a3b8] ml-1.5">{{ ev.reason_short }}</span>
+                  <span
+                    v-if="ev.reason_code"
+                    class="font-medium text-[#131a26] dark:text-white mr-1.5"
+                  >
+                    {{ ev.reason_code }}
+                  </span>
+                  <span class="text-[#687790] dark:text-[#94a3b8]">{{ ev.reason_short }}</span>
                 </td>
                 <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ ev.duration }}</td>
               </tr>

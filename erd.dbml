@@ -16,6 +16,7 @@ Table server_groups {
 
 Table monitors {
   id integer [pk, increment]
+  uuid varchar(36) [not null, unique, note: 'UUIDv7 public identifier']
   group_id integer [not null, ref: > server_groups.id]
   name varchar(120) [not null]
   type varchar(20) [not null, default: 'http']

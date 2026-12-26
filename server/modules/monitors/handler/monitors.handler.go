@@ -2,6 +2,7 @@ package handler
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-playground/validator/v10"
@@ -49,14 +50,14 @@ func (h *Handler) PublicList(c *fiber.Ctx) error {
 
 // PublicDetail handles GET /api/v1/public/monitors/:id.
 func (h *Handler) PublicDetail(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
+	identifier := strings.TrimSpace(c.Params("id"))
+	if identifier == "" {
 		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
 	}
 	year, _ := strconv.Atoi(c.Query("year", "0"))
 	page, _ := strconv.Atoi(c.Query("page", "1"))
 	limit, _ := strconv.Atoi(c.Query("limit", "10"))
-	res, err := h.svc.GetPublicMonitorDetail(c.UserContext(), year, uint(id), page, limit)
+	res, err := h.svc.GetPublicMonitorDetail(c.UserContext(), year, identifier, page, limit)
 	if err != nil {
 		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
 	}
@@ -65,13 +66,13 @@ func (h *Handler) PublicDetail(c *fiber.Ctx) error {
 
 // PublicCalendar handles GET /api/v1/public/monitors/:id/calendar.
 func (h *Handler) PublicCalendar(c *fiber.Ctx) error {
-	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
-	if err != nil || id == 0 {
+	identifier := strings.TrimSpace(c.Params("id"))
+	if identifier == "" {
 		return response.Error(c, fiber.StatusBadRequest, "Invalid monitor ID", "invalid_id")
 	}
 	year, _ := strconv.Atoi(c.Query("year", "0"))
 	days, _ := strconv.Atoi(c.Query("days", "365"))
-	res, err := h.svc.GetPublicMonitorCalendar(c.UserContext(), year, uint(id), days)
+	res, err := h.svc.GetPublicMonitorCalendar(c.UserContext(), year, identifier, days)
 	if err != nil {
 		return response.Error(c, fiber.StatusNotFound, "Monitor not found", "not_found")
 	}

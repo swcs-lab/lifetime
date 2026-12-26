@@ -2,7 +2,7 @@
 defineOptions({ name: 'StatusCalendarPage' })
 import { useQuery } from '@pinia/colada'
 import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-vue-next'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
@@ -17,6 +17,18 @@ const monitorId = computed(() => String(route.params.id))
 const monthOffset = ref(0)
 const selectedYear = ref(new Date().getUTCFullYear())
 const hoveredCellKey = ref<string | null>(null)
+
+watch(selectedYear, () => {
+  monthOffset.value = 0
+})
+
+const maxMonthForYear = computed(() => {
+  const now = new Date()
+  return selectedYear.value < now.getUTCFullYear() ? 11 : Math.max(2, now.getUTCMonth())
+})
+
+const endMonth = computed(() => Math.max(2, maxMonthForYear.value - monthOffset.value * 3))
+const canGoPrev = computed(() => endMonth.value > 2)
 
 const { data: calendarData, isPending } = useQuery({
   key: () => ['public-monitor-calendar', monitorId.value, selectedYear.value],
@@ -37,16 +49,14 @@ const ratioMap = computed(() => {
   return map
 })
 
-// Chronological left-to-right order (oldest month on the left, latest month on the right)
+// Chronological left-to-right order within the selected year only (Jan .. Dec)
 const months = computed<MonthGrid[]>(() => {
   const list: MonthGrid[] = []
-  const now = new Date()
-  const baseYear = selectedYear.value
-  const baseMonth = baseYear < now.getUTCFullYear() ? 11 : now.getUTCMonth()
+  const year = selectedYear.value
+  const end = endMonth.value
   for (let i = 2; i >= 0; i--) {
-    const d = new Date(Date.UTC(baseYear, baseMonth - (monthOffset.value * 3 + i), 1))
-    const year = d.getUTCFullYear()
-    const month = d.getUTCMonth()
+    const month = end - i
+    const d = new Date(Date.UTC(year, month, 1))
     const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
     const firstWeekday = d.getUTCDay()
     const cells: Array<{ day: number; ratio?: DailyRatio }> = []
@@ -70,7 +80,7 @@ const months = computed<MonthGrid[]>(() => {
 function onMonitorChange(event: Event) {
   const target = event.target as HTMLSelectElement
   if (target.value) {
-    void router.push(`/${target.value}/calendar`)
+    void router.push(`/server/${target.value}/calendar`)
   }
 }
 
@@ -81,8 +91,12 @@ function cellColor(ratio?: DailyRatio): string {
   switch (ratio.color) {
     case 'green':
       return 'bg-[#3bd671] text-white'
+    case 'lime':
+      return 'bg-[#84cc16] text-white'
     case 'orange':
       return 'bg-[#f59e0b] text-white'
+    case 'deep-orange':
+      return 'bg-[#f97316] text-white'
     case 'red':
       return 'bg-[#df484a] text-white'
     default:
@@ -99,7 +113,7 @@ function cellColor(ratio?: DailyRatio): string {
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
       <div class="mb-4">
         <RouterLink
-          :to="`/${monitorId}`"
+          :to="`/server/${monitorId}`"
           class="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
         >
           <ArrowLeft class="w-4 h-4" />
@@ -120,7 +134,11 @@ function cellColor(ratio?: DailyRatio): string {
               class="appearance-none w-full pl-3.5 pr-9 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
               @change="onMonitorChange"
             >
-              <option v-for="m in calendarData?.monitors" :key="m.id" :value="String(m.id)">
+              <option
+                v-for="m in calendarData?.monitors"
+                :key="m.id"
+                :value="m.uuid || String(m.id)"
+              >
                 {{ m.name }}
               </option>
             </select>
@@ -133,7 +151,8 @@ function cellColor(ratio?: DailyRatio): string {
             <YearSelect v-model="selectedYear" />
             <button
               type="button"
-              class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white cursor-pointer"
+              class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white disabled:opacity-40 cursor-pointer"
+              :disabled="!canGoPrev"
               @click="monthOffset += 1"
             >
               <ArrowLeft class="w-4 h-4" />

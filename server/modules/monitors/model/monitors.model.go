@@ -1,6 +1,11 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
 
 // ServerGroup groups related servers/monitors together.
 type ServerGroup struct {
@@ -14,6 +19,7 @@ type ServerGroup struct {
 // Monitor represents a monitored endpoint or service.
 type Monitor struct {
 	ID                  uint       `gorm:"primaryKey" json:"id"`
+	UUID                string     `gorm:"size:36;uniqueIndex" json:"uuid"`
 	GroupID             uint       `gorm:"index;not null;default:0" json:"group_id"`
 	Name                string     `gorm:"size:120;not null" json:"name"`
 	Type                string     `gorm:"size:20;not null;default:http" json:"type"` // http, tcp, dns, ping, heartbeat
@@ -31,6 +37,18 @@ type Monitor struct {
 	LastResponseTimeMs  int64      `gorm:"not null;default:0" json:"last_response_time_ms"`
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+// BeforeCreate ensures every Monitor has a UUIDv7 public identifier.
+func (m *Monitor) BeforeCreate(_ *gorm.DB) error {
+	if m.UUID == "" {
+		u, err := uuid.NewV7()
+		if err != nil {
+			return err
+		}
+		m.UUID = u.String()
+	}
+	return nil
 }
 
 // MonitorCheck stores individual probe execution results.
@@ -96,6 +114,7 @@ type OverallLatency struct {
 // PublicMonitorSummary is one row on the `/` status page.
 type PublicMonitorSummary struct {
 	ID                 uint         `json:"id"`
+	UUID               string       `json:"uuid"`
 	GroupID            uint         `json:"group_id"`
 	Name               string       `json:"name"`
 	Type               string       `json:"type"`
@@ -133,10 +152,11 @@ type PublicStatusOverview struct {
 	UpdatedAt      string                 `json:"updated_at"`
 }
 
-// ResponseTimePoint is a chart point on `/:id`.
+// ResponseTimePoint is a chart point on `/server/:id`.
 type ResponseTimePoint struct {
 	Timestamp string `json:"timestamp"`
 	ValueMs   int64  `json:"value_ms"`
+	Status    string `json:"status"`
 }
 
 // ResponseTimeSummary aggregates min/max/avg response times.
