@@ -8,6 +8,7 @@ LAUNCHD_LABEL="tech.swcs.lifetime"
 CF_SERVICE_NAME="lifetime-cloudflare"
 CF_LAUNCHD_LABEL="tech.swcs.lifetime-cloudflare"
 CF_GITHUB_API="https://api.github.com/repos/cloudflare/cloudflared/releases/latest"
+CF_BIN=""
 TMP_DIR=""
 
 cleanup_tmp() {
@@ -310,7 +311,7 @@ install_or_update_cloudflared() {
     cf_current="$("$existing_cf" --version 2>/dev/null | awk '{print $3}' | head -n 1 || echo "unknown")"
     if [ -n "$cf_latest" ] && [ "$cf_current" = "$cf_latest" ]; then
       info "cloudflared is already up to date (${cf_current})."
-      echo "$existing_cf"
+      CF_BIN="$existing_cf"
       return
     fi
     if [ -n "$cf_latest" ]; then
@@ -353,7 +354,7 @@ install_or_update_cloudflared() {
   ensure_path_profile "$cf_dir"
   restart_cloudflared_service_if_configured "$os"
   info "cloudflared ready at ${cf_target} ($("$cf_target" --version 2>/dev/null | awk '{print $3}' || echo "installed"))."
-  echo "$cf_target"
+  CF_BIN="$cf_target"
 }
 
 setup_cloudflared_service() {
@@ -449,13 +450,12 @@ prompt_cloudflare_tunnel() {
         warn "Cloudflare Tunnel Token kosong, melewati konfigurasi Cloudflare Tunnel."
         return
       fi
-      local cf_bin
-      cf_bin="$(install_or_update_cloudflared "$os" "$arch")"
-      setup_cloudflared_service "$os" "$cf_bin" "$cf_token"
+      install_or_update_cloudflared "$os" "$arch"
+      setup_cloudflared_service "$os" "$CF_BIN" "$cf_token"
       ;;
     *)
       if is_cloudflared_service_configured "$os"; then
-        install_or_update_cloudflared "$os" "$arch" >/dev/null || true
+        install_or_update_cloudflared "$os" "$arch" || true
       fi
       ;;
   esac
