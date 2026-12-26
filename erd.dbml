@@ -91,7 +91,7 @@ Table monitor_events {
   resolved_at datetime
 }
 
-TableGroup database_db {
+TableGroup database_db [color: #10b981] {
   server_groups
   monitors
   announcements
@@ -99,7 +99,11 @@ TableGroup database_db {
   settings
 }
 
-TableGroup yearly_records_db {
+TableGroup yearly_records_db [color: #3b82f6] {
   monitor_checks
   monitor_events
 }
+
+// Logical cross-SQLite relationships (database.db <-> <YYYY>.db)
+Ref: monitor_checks.monitor_id > monitors.id
+Ref: monitor_events.monitor_id > monitors.id
