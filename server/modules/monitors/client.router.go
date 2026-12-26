@@ -27,6 +27,24 @@ type clientTargetDTO struct {
 	Target  string `json:"target"`
 }
 
+type integrationMonitorDTO struct {
+	ID                  string     `json:"id"`
+	Name                string     `json:"name"`
+	Target              string     `json:"target"`
+	Source              string     `json:"source"`
+	Status              string     `json:"status"`
+	ConsecutiveFailures int        `json:"consecutive_failures"`
+	IsActive            bool       `json:"is_active"`
+	LastCheckedAt       *time.Time `json:"last_checked_at,omitempty"`
+	LastResponseTimeMs  int64      `json:"last_response_time_ms"`
+}
+
+type integrationGroupDTO struct {
+	ID       string                  `json:"id"`
+	Name     string                  `json:"name"`
+	Monitors []integrationMonitorDTO `json:"monitors,omitempty"`
+}
+
 type clientReportRequest struct {
 	ServerID       string `json:"server_id"`
 	OK             bool   `json:"ok"`
@@ -256,19 +274,39 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 		}
 
 		upCount, downCount, pausedCount, totalCount := 0, 0, 0, 0
+		dtoGroups := make([]integrationGroupDTO, 0, len(groups))
 		for i := range groups {
-			for j := range groups[i].Monitors {
-				groups[i].Monitors[j].GroupName = groups[i].Name
-				totalCount++
-				switch groups[i].Monitors[j].Status {
-				case "down":
-					downCount++
-				case "paused":
-					pausedCount++
-				default:
-					upCount++
+			gDTO := integrationGroupDTO{
+				ID:   groups[i].ID,
+				Name: groups[i].Name,
+			}
+			if len(groups[i].Monitors) > 0 {
+				gDTO.Monitors = make([]integrationMonitorDTO, 0, len(groups[i].Monitors))
+				for j := range groups[i].Monitors {
+					m := groups[i].Monitors[j]
+					totalCount++
+					switch m.Status {
+					case "down":
+						downCount++
+					case "paused":
+						pausedCount++
+					default:
+						upCount++
+					}
+					gDTO.Monitors = append(gDTO.Monitors, integrationMonitorDTO{
+						ID:                  m.ID,
+						Name:                m.Name,
+						Target:              m.Target,
+						Source:              m.Source,
+						Status:              m.Status,
+						ConsecutiveFailures: m.ConsecutiveFailures,
+						IsActive:            m.IsActive,
+						LastCheckedAt:       m.LastCheckedAt,
+						LastResponseTimeMs:  m.LastResponseTimeMs,
+					})
 				}
 			}
+			dtoGroups = append(dtoGroups, gDTO)
 		}
 
 		overall := "operational"
@@ -286,7 +324,7 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 			"up_count":       upCount,
 			"down_count":     downCount,
 			"paused_count":   pausedCount,
-			"groups":         groups,
+			"groups":         dtoGroups,
 			"updated_at":     time.Now().UTC().Format(time.RFC3339),
 		})
 	})

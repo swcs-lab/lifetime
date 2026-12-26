@@ -114,19 +114,30 @@ const formattedUpdated = computed(() => {
       <!-- Overall Status Banner -->
       <section class="status-card p-6 mb-7 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-4">
-          <span
-            class="w-7 h-7 rounded-full inline-block shrink-0"
-            :class="{
-              'bg-[#3bd671] shadow-[0_0_0_6px_rgba(59,214,113,0.18)]':
-                overview && overview.total_count > 0 && overview.overall_status === 'operational',
-              'bg-[#f59e0b] shadow-[0_0_0_6px_rgba(245,158,11,0.18)]':
-                overview?.overall_status === 'degraded',
-              'bg-[#df484a] shadow-[0_0_0_6px_rgba(223,72,74,0.18)]':
-                overview?.overall_status === 'down',
-              'bg-[#9ca3af]':
-                !overview || overview.total_count === 0 || overview.overall_status === 'paused',
-            }"
-          />
+          <span class="relative inline-flex items-center justify-center w-7 h-7 shrink-0">
+            <span
+              v-if="overview && overview.total_count > 0 && overview.overall_status !== 'paused'"
+              class="absolute inset-0 rounded-full pointer-events-none"
+              :class="{
+                'bg-[#3bd671] heartbeat-slow': overview.overall_status === 'operational',
+                'bg-[#f59e0b] heartbeat-medium': overview.overall_status === 'degraded',
+                'bg-[#df484a] heartbeat-fast': overview.overall_status === 'down',
+              }"
+            />
+            <span
+              class="relative w-7 h-7 rounded-full inline-block"
+              :class="{
+                'bg-[#3bd671] shadow-[0_0_0_6px_rgba(59,214,113,0.18)]':
+                  overview && overview.total_count > 0 && overview.overall_status === 'operational',
+                'bg-[#f59e0b] shadow-[0_0_0_6px_rgba(245,158,11,0.18)]':
+                  overview?.overall_status === 'degraded',
+                'bg-[#df484a] shadow-[0_0_0_6px_rgba(223,72,74,0.18)]':
+                  overview?.overall_status === 'down',
+                'bg-[#9ca3af]':
+                  !overview || overview.total_count === 0 || overview.overall_status === 'paused',
+              }"
+            />
+          </span>
           <h2 class="text-[22px] font-bold text-[#131a26] dark:text-white m-0">
             {{ overallHeadline }}
           </h2>
@@ -392,3 +403,40 @@ const formattedUpdated = computed(() => {
     <StatusFooter />
   </div>
 </template>
+
+<style scoped>
+@keyframes status-heartbeat {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  20% {
+    transform: scale(1.48);
+    opacity: 0.25;
+  }
+  35% {
+    transform: scale(1.12);
+    opacity: 0.5;
+  }
+  58% {
+    transform: scale(1.78);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.78);
+    opacity: 0;
+  }
+}
+
+.heartbeat-slow {
+  animation: status-heartbeat 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.heartbeat-medium {
+  animation: status-heartbeat 1.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+.heartbeat-fast {
+  animation: status-heartbeat 0.65s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+</style>
