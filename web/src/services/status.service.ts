@@ -166,6 +166,34 @@ export function fetchAppVersion(): Promise<string> {
   return cachedVersionPromise
 }
 
+const VersionStatusSchema = z.object({
+  current_version: z.string(),
+  latest_version: z.string(),
+  has_update: z.boolean(),
+  release_url: z.string().optional().default(''),
+  updating: z.boolean().optional().default(false),
+  last_checked_at: z.string().nullable().optional(),
+  last_error: z.string().optional().default(''),
+})
+
+export type VersionStatus = z.infer<typeof VersionStatusSchema>
+
+export async function fetchVersionStatus(): Promise<VersionStatus> {
+  const res = await parseResponse(http.get('version').json(), envelope(VersionStatusSchema))
+  return res.data
+}
+
+export async function pingHealthVersion(): Promise<string> {
+  try {
+    const res = await fetch('/api/v1/health', { cache: 'no-store' })
+    if (!res.ok) return ''
+    const json = (await res.json()) as { data?: { version?: string } }
+    return json?.data?.version ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export type DailyRatio = z.infer<typeof DailyRatioSchema>
 export type PublicMonitorSummary = z.infer<typeof PublicMonitorSummarySchema>
 export type PublicStatusOverview = z.infer<typeof PublicStatusOverviewSchema>

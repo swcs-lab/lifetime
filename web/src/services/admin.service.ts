@@ -130,6 +130,19 @@ export async function deleteApiKey(id: string): Promise<void> {
   await http.delete(`api-keys/${id}`).json()
 }
 
+const SystemUpdateDataSchema = z.object({
+  target_version: z.string(),
+  status: z.string(),
+})
+
+export async function triggerSystemUpdate(): Promise<{ target_version: string; status: string }> {
+  const res = await parseResponse(
+    http.post('system/update').json(),
+    envelope(SystemUpdateDataSchema),
+  )
+  return res.data
+}
+
 export async function listAdminMonitors(): Promise<AdminMonitor[]> {
   const res = await parseResponse(http.get('monitors').json(), envelope(z.array(MonitorSchema)))
   return res.data

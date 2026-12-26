@@ -8,34 +8,22 @@
     "relationshipMode": "All",
     "tablePositions": [
       {
-        "name": "server_groups",
-        "schemaName": "public",
-        "x": 12,
-        "y": 354
-      },
-      {
-        "name": "monitors",
-        "schemaName": "public",
-        "x": 470.841796875,
-        "y": 354
-      },
-      {
         "name": "announcements",
         "schemaName": "public",
-        "x": 293.2392578125,
-        "y": 12
+        "x": 42.76004989170784,
+        "y": 757.5207920792079
       },
       {
         "name": "notification_channels",
         "schemaName": "public",
-        "x": 603.84521484375,
-        "y": 12
+        "x": 353.53173828125,
+        "y": 757.5207920792079
       },
       {
         "name": "settings",
         "schemaName": "public",
-        "x": 12,
-        "y": 12
+        "x": -238.47920792079216,
+        "y": 757.5207920792079
       },
       {
         "name": "monitor_checks",
@@ -64,8 +52,8 @@
       {
         "name": "api_keys",
         "schemaName": "public",
-        "x": 631.09130859375,
-        "y": 1058
+        "x": -18.59199218750001,
+        "y": 1267.061386138614
       }
     ],
     "tableGroupCollapseStates": [],

@@ -8,14 +8,17 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"lifetime/server/config"
 	"lifetime/server/core/archive"
 	"lifetime/server/core/monitor"
+	"lifetime/server/core/updater"
 	authService "lifetime/server/modules/auth/service"
 	"lifetime/server/router"
 	"lifetime/server/version"
@@ -68,16 +71,29 @@ func main() {
 	engine := monitor.NewEngine(db, records)
 	engine.Start(workerCtx)
 
-	app := router.NewApp(db, records, webFS, cfg.JWTSecret, Version, cfg.HotReload)
+	upd := updater.New(Version)
+	upd.Start(workerCtx)
 
-	fmt.Printf("Lifetime v%s (SWCS Foundation)\n", Version)
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+
+	var wantsRestart atomic.Bool
+	onRestart := func() {
+		wantsRestart.Store(true)
+		select {
+		case quit <- syscall.SIGTERM:
+		default:
+		}
+	}
+
+	app := router.NewApp(db, records, webFS, cfg.JWTSecret, Version, cfg.HotReload, upd, onRestart)
+
+	fmt.Printf("Lifetime %s (SWCS Foundation)\n", Version)
 	log.Printf("Main SQLite (Pure Go): %s", cfg.DBPath)
 	log.Printf("Yearly Records Dir: %s/<year>.db", storageDir)
 	log.Printf("Router: %d endpoints registered", len(app.GetRoutes(true)))
 	log.Printf("Listening on http://127.0.0.1:%s", cfg.Port)
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	go func() {
 		<-quit
 		cancelWorkers()
@@ -94,4 +110,26 @@ func main() {
 	if sqlDB, dbErr := db.DB(); dbErr == nil {
 		_ = sqlDB.Close()
 	}
+
+	if wantsRestart.Load() {
+		if !isSupervisedProcess() {
+			if execPath, execErr := os.Executable(); execErr == nil {
+				cmd := exec.Command(execPath, os.Args[1:]...) // #nosec G204 -- self-restart using own executable path
+				cmd.Stdout = os.Stdout
+				cmd.Stderr = os.Stderr
+				cmd.Stdin = os.Stdin
+				if startErr := cmd.Start(); startErr != nil {
+					log.Printf("updater: failed to spawn restarted process: %v", startErr)
+				}
+			}
+		}
+	}
+}
+
+func isSupervisedProcess() bool {
+	if os.Getenv("INVOCATION_ID") != "" || os.Getenv("XPC_SERVICE_NAME") != "" {
+		return true
+	}
+	_, err := os.Stat("/.dockerenv")
+	return err == nil
 }

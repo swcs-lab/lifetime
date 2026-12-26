@@ -1,13 +1,16 @@
 <script setup lang="ts">
 defineOptions({ name: 'AppAdminLayout' })
 import {
+  ArrowUpCircle,
   BarChart3,
   Bell,
+  CheckCircle2,
   Database,
   ExternalLink,
   FileText,
   KeyRound,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -16,10 +19,16 @@ import {
   Sun,
   X,
 } from 'lucide-vue-next'
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import logoSvg from '@/assets/logo.svg'
-import { fetchAppVersion } from '@/services/status.service'
+import { triggerSystemUpdate } from '@/services/admin.service'
+import {
+  fetchAppVersion,
+  fetchVersionStatus,
+  pingHealthVersion,
+  type VersionStatus,
+} from '@/services/status.service'
 import { useAuthStore } from '@/stores/authStore'
 import { useThemeStore } from '@/stores/themeStore'
 
@@ -30,9 +39,109 @@ const themeStore = useThemeStore()
 
 const mobileOpen = ref(false)
 const appVersion = ref('')
+const versionStatus = ref<VersionStatus | null>(null)
+
+// Self-update modal state
+const updateModalOpen = ref(false)
+const updatePhase = ref<'confirm' | 'updating' | 'success' | 'error'>('confirm')
+const updateTargetVersion = ref('')
+const updateErrorMsg = ref('')
+
+let versionPollTimer: number | null = null
+let healthPollTimer: number | null = null
+
+async function refreshVersionStatus() {
+  try {
+    const status = await fetchVersionStatus()
+    versionStatus.value = status
+    if (status.current_version) {
+      appVersion.value = status.current_version
+    }
+  } catch {
+    // Ignore transient polling failures
+  }
+}
+
+function stopHealthPolling() {
+  if (healthPollTimer !== null) {
+    window.clearInterval(healthPollTimer)
+    healthPollTimer = null
+  }
+}
+
+function openUpdateModal() {
+  if (!versionStatus.value?.has_update) return
+  updateTargetVersion.value = versionStatus.value.latest_version
+  updateErrorMsg.value = ''
+  updatePhase.value = 'confirm'
+  updateModalOpen.value = true
+}
+
+function closeUpdateModal() {
+  if (updatePhase.value === 'updating') return
+  stopHealthPolling()
+  updateModalOpen.value = false
+}
+
+async function confirmSelfUpdate() {
+  updatePhase.value = 'updating'
+  updateErrorMsg.value = ''
+  try {
+    const res = await triggerSystemUpdate()
+    updateTargetVersion.value = res.target_version
+  } catch {
+    updatePhase.value = 'error'
+    updateErrorMsg.value = 'Gagal memulai proses update pada backend.'
+    return
+  }
+
+  let attempts = 0
+  const maxAttempts = 60 // ~90 seconds
+  stopHealthPolling()
+  healthPollTimer = window.setInterval(async () => {
+    attempts += 1
+    const liveVersion = await pingHealthVersion()
+    if (liveVersion && liveVersion === updateTargetVersion.value) {
+      stopHealthPolling()
+      appVersion.value = liveVersion
+      if (versionStatus.value) {
+        versionStatus.value = {
+          ...versionStatus.value,
+          current_version: liveVersion,
+          has_update: false,
+          updating: false,
+        }
+      }
+      updatePhase.value = 'success'
+      return
+    }
+    if (attempts >= maxAttempts) {
+      stopHealthPolling()
+      updatePhase.value = 'error'
+      updateErrorMsg.value =
+        'Timeout menunggu server aktif dengan versi terbaru. Silakan cek status service.'
+    }
+  }, 1500)
+}
+
+function reloadPage() {
+  window.location.reload()
+}
 
 onMounted(async () => {
   appVersion.value = await fetchAppVersion()
+  await refreshVersionStatus()
+  versionPollTimer = window.setInterval(() => {
+    void refreshVersionStatus()
+  }, 30_000)
+})
+
+onUnmounted(() => {
+  if (versionPollTimer !== null) {
+    window.clearInterval(versionPollTimer)
+    versionPollTimer = null
+  }
+  stopHealthPolling()
 })
 
 const navItems = [
@@ -112,7 +221,7 @@ function handleLogout() {
             class="w-8 h-8 rounded-lg object-cover shadow-sm"
           />
           <div>
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
               <span class="font-bold text-[16px] leading-tight dark:text-white">Lifetime</span>
               <span
                 v-if="appVersion"
@@ -120,6 +229,15 @@ function handleLogout() {
               >
                 {{ appVersion }}
               </span>
+              <button
+                v-if="versionStatus?.has_update"
+                type="button"
+                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[10px] font-semibold text-amber-600 dark:text-amber-400 cursor-pointer transition-colors"
+                @click.stop.prevent="openUpdateModal"
+              >
+                <ArrowUpCircle class="w-3 h-3" />
+                <span>Update</span>
+              </button>
             </div>
             <div class="text-[11px] text-[#687790] dark:text-[#94a3b8]">SWCS Foundation</div>
           </div>
@@ -207,6 +325,127 @@ function handleLogout() {
       <main class="flex-1 min-w-0 p-4 sm:p-6 lg:px-8 lg:pb-8 lg:pt-3 max-w-6xl w-full mx-auto">
         <RouterView />
       </main>
+    </div>
+
+    <!-- Self-Update Modal -->
+    <div
+      v-if="updateModalOpen"
+      class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
+    >
+      <div
+        class="w-full max-w-md rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] shadow-2xl overflow-hidden"
+      >
+        <div
+          class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044] flex items-center justify-between"
+        >
+          <div class="flex items-center gap-2">
+            <ArrowUpCircle class="w-4 h-4 text-[#10b981]" />
+            <h3 class="text-[15px] font-bold text-[#131a26] dark:text-white">
+              Update Aplikasi
+            </h3>
+          </div>
+          <button
+            v-if="updatePhase !== 'updating'"
+            type="button"
+            class="p-1 rounded-lg text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
+            @click="closeUpdateModal"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <div class="p-6">
+          <!-- Confirm -->
+          <div v-if="updatePhase === 'confirm'" class="space-y-5">
+            <p class="text-[13px] text-[#687790] dark:text-[#94a3b8] leading-relaxed">
+              Apakah Anda yakin ingin mengupdate Lifetime dari
+              <span class="font-semibold text-[#131a26] dark:text-white">{{
+                appVersion || 'versi saat ini'
+              }}</span>
+              ke versi terbaru
+              <span class="font-semibold text-[#10b981]">{{ updateTargetVersion }}</span
+              >?
+            </p>
+            <div class="flex justify-end gap-2">
+              <button
+                type="button"
+                class="px-3.5 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] text-[13px] text-[#687790] dark:text-[#94a3b8] cursor-pointer"
+                @click="closeUpdateModal"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                class="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-white text-[13px] font-medium cursor-pointer"
+                @click="confirmSelfUpdate"
+              >
+                Ya, Update
+              </button>
+            </div>
+          </div>
+
+          <!-- Updating Loader + Health Polling -->
+          <div v-else-if="updatePhase === 'updating'" class="py-4 text-center space-y-3">
+            <Loader2 class="w-10 h-10 text-[#10b981] animate-spin mx-auto" />
+            <div class="text-[14px] font-semibold text-[#131a26] dark:text-white">
+              Mengupdate ke {{ updateTargetVersion }}...
+            </div>
+            <p class="text-[12px] text-[#687790] dark:text-[#94a3b8]">
+              Mengunduh binary terbaru & melakukan ping ke server sampai versi
+              {{ updateTargetVersion }} aktif.
+            </p>
+          </div>
+
+          <!-- Success Green Checkmark -->
+          <div v-else-if="updatePhase === 'success'" class="py-3 text-center space-y-4">
+            <CheckCircle2 class="w-12 h-12 text-[#10b981] mx-auto" />
+            <div class="space-y-1">
+              <div class="text-[15px] font-bold text-[#131a26] dark:text-white">
+                Aplikasi berhasil diupdate!
+              </div>
+              <p class="text-[12px] text-[#687790] dark:text-[#94a3b8]">
+                Lifetime sekarang berjalan pada versi
+                <span class="font-semibold text-[#10b981]">{{ updateTargetVersion }}</span
+                >.
+              </p>
+            </div>
+            <div class="flex justify-center gap-2 pt-1">
+              <button
+                type="button"
+                class="px-3.5 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] text-[13px] text-[#687790] dark:text-[#94a3b8] cursor-pointer"
+                @click="closeUpdateModal"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                class="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] text-white text-[13px] font-medium cursor-pointer"
+                @click="reloadPage"
+              >
+                Muat Ulang
+              </button>
+            </div>
+          </div>
+
+          <!-- Error -->
+          <div v-else class="space-y-4">
+            <div
+              class="rounded-lg bg-[#df484a]/10 border border-[#df484a]/20 px-3.5 py-2.5 text-[12px] text-[#df484a]"
+            >
+              {{ updateErrorMsg }}
+            </div>
+            <div class="flex justify-end">
+              <button
+                type="button"
+                class="px-3.5 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] text-[13px] text-[#687790] dark:text-[#94a3b8] cursor-pointer"
+                @click="closeUpdateModal"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>

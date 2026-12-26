@@ -22,6 +22,8 @@ import (
 	"lifetime/server/core/archive"
 	"lifetime/server/core/realtime"
 	"lifetime/server/core/response"
+	"lifetime/server/core/updater"
+	"lifetime/server/middlewares"
 	"lifetime/server/modules/api_keys"
 	"lifetime/server/modules/auth"
 	"lifetime/server/modules/backups"
@@ -44,7 +46,7 @@ type htmlTemplateData struct {
 }
 
 // NewApp configures Fiber v2 routes, /ws/hot-reload, /api/v1 endpoints, and dynamic embedded Vue SPA serving.
-func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, version string, hotReload bool) *fiber.App {
+func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, version string, hotReload bool, upd *updater.Manager, onRestart func()) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:               "Lifetime",
 		DisableStartupMessage: true,
@@ -87,6 +89,27 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 			"version":  version,
 			"database": dbOK,
 		})
+	})
+
+	v1.Get("/version", func(c *fiber.Ctx) error {
+		if upd == nil {
+			return response.Success(c, updater.StatusResponse{CurrentVersion: version})
+		}
+		return response.Success(c, upd.Status())
+	})
+
+	v1.Post("/system/update", middlewares.RequireAuth(jwtSecret), func(c *fiber.Ctx) error {
+		if upd == nil {
+			return response.Error(c, fiber.StatusServiceUnavailable, "Updater not initialized", "updater_unavailable")
+		}
+		target, err := upd.TriggerUpdate(onRestart)
+		if err != nil {
+			return response.Error(c, fiber.StatusBadRequest, err.Error(), "update_rejected")
+		}
+		return response.Success(c, fiber.Map{
+			"target_version": target,
+			"status":         "updating",
+		}, "Update started")
 	})
 
 	auth.Routes(v1, db, jwtSecret)
