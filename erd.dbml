@@ -91,7 +91,7 @@ Table monitor_events {
   resolved_at datetime
 }
 
-TableGroup database_db [color: #10b981] {
+TableGroup database_db {
   server_groups
   monitors
   announcements
@@ -99,7 +99,7 @@ TableGroup database_db [color: #10b981] {
   settings
 }
 
-TableGroup yearly_records_db [color: #3b82f6] {
+TableGroup yearly_records_db {
   monitor_checks
   monitor_events
 }
