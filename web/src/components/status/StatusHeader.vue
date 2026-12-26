@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LayoutDashboard, LogIn, Moon, RefreshCw, Sun } from 'lucide-vue-next'
+import { LayoutDashboard, LogIn, Moon, Sun } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import logoSvg from '@/assets/logo.svg'
@@ -107,14 +107,7 @@ onMounted(async () => {
         </nav>
 
         <div
-          v-if="showCountdown"
-          class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f1f4f8] dark:bg-[#1e293b] text-[12px] text-[#687790] dark:text-[#94a3b8]"
-        >
-          <RefreshCw class="w-3 h-3 text-[#10b981]" />
-          <span>{{ lastUpdated || 'just now' }} · {{ countdown }}s</span>
-        </div>
-        <div
-          v-else-if="subtitle"
+          v-if="subtitle"
           class="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full bg-[#f1f4f8] dark:bg-[#1e293b] text-[12px] font-medium text-[#687790] dark:text-[#94a3b8]"
         >
           {{ subtitle }}

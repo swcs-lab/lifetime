@@ -221,3 +221,42 @@ type CreateMonitorRequest struct {
 	Name    string `json:"name" validate:"required,min=2,max=120"`
 	Target  string `json:"target" validate:"required,url,max=500"`
 }
+
+// IntegrationServerDTO represents one server inside /api/v1/integration/:year.
+type IntegrationServerDTO struct {
+	ID                  string       `json:"id"`
+	Name                string       `json:"name"`
+	Target              string       `json:"target"`
+	Source              string       `json:"source"`
+	Status              string       `json:"status"`
+	StatusClass         string       `json:"status_class"`
+	ConsecutiveFailures int          `json:"consecutive_failures"`
+	IsActive            bool         `json:"is_active"`
+	Uptime90Days        string       `json:"uptime_90_days"`
+	CheckIntervalLabel  string       `json:"check_interval_label"`
+	LastCheckedAt       *time.Time   `json:"last_checked_at,omitempty"`
+	LastResponseTimeMs  int64        `json:"last_response_time_ms"`
+	DailyRatios         []DailyRatio `json:"daily_ratios"`
+}
+
+// IntegrationGroupDTO groups servers for /api/v1/integration/:year.
+type IntegrationGroupDTO struct {
+	ID      string                 `json:"id"`
+	Name    string                 `json:"name"`
+	Servers []IntegrationServerDTO `json:"servers,omitempty"`
+}
+
+// IntegrationOverview is the response payload for GET /api/v1/integration/:year.
+type IntegrationOverview struct {
+	Year           int                   `json:"year"`
+	OverallStatus  string                `json:"overall_status"`
+	DownCount      int                   `json:"down_count"`
+	UpCount        int                   `json:"up_count"`
+	PausedCount    int                   `json:"paused_count"`
+	TotalCount     int                   `json:"total_count"`
+	LatestDowntime *LatestDowntime       `json:"latest_downtime,omitempty"`
+	OverallUptime  OverallUptime         `json:"overall_uptime"`
+	OverallLatency OverallLatency        `json:"overall_latency"`
+	Groups         []IntegrationGroupDTO `json:"groups"`
+	UpdatedAt      string                `json:"updated_at"`
+}

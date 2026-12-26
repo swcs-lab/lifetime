@@ -1,15 +1,16 @@
 package monitors
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/gofiber/websocket/v2"
 	"gorm.io/gorm"
 
 	"lifetime/server/core/archive"
@@ -18,6 +19,7 @@ import (
 	"lifetime/server/core/response"
 	apiKeyService "lifetime/server/modules/api_keys/service"
 	"lifetime/server/modules/monitors/model"
+	monitorsService "lifetime/server/modules/monitors/service"
 )
 
 type clientTargetDTO struct {
@@ -27,24 +29,6 @@ type clientTargetDTO struct {
 	Target  string `json:"target"`
 }
 
-type integrationMonitorDTO struct {
-	ID                  string     `json:"id"`
-	Name                string     `json:"name"`
-	Target              string     `json:"target"`
-	Source              string     `json:"source"`
-	Status              string     `json:"status"`
-	ConsecutiveFailures int        `json:"consecutive_failures"`
-	IsActive            bool       `json:"is_active"`
-	LastCheckedAt       *time.Time `json:"last_checked_at,omitempty"`
-	LastResponseTimeMs  int64      `json:"last_response_time_ms"`
-}
-
-type integrationGroupDTO struct {
-	ID      string                  `json:"id"`
-	Name    string                  `json:"name"`
-	Servers []integrationMonitorDTO `json:"servers,omitempty"`
-}
-
 type clientReportRequest struct {
 	ServerID       string `json:"server_id"`
 	OK             bool   `json:"ok"`
@@ -52,6 +36,39 @@ type clientReportRequest struct {
 	ResponseTimeMs int64  `json:"response_time_ms"`
 	ReasonShort    string `json:"reason_short"`
 	ReasonFull     string `json:"reason_full"`
+}
+
+type wsClientEnvelope struct {
+	Type    string              `json:"type"`
+	Targets []clientTargetDTO   `json:"targets,omitempty"`
+	Report  *clientReportRequest `json:"report,omitempty"`
+}
+
+var clientConnTracker = struct {
+	mu     sync.Mutex
+	counts map[string]int
+}{
+	counts: make(map[string]int),
+}
+
+func addClientConn(apiKeyID string) {
+	clientConnTracker.mu.Lock()
+	clientConnTracker.counts[apiKeyID]++
+	clientConnTracker.mu.Unlock()
+}
+
+func removeClientConn(apiKeyID string) int {
+	clientConnTracker.mu.Lock()
+	defer clientConnTracker.mu.Unlock()
+	if clientConnTracker.counts[apiKeyID] > 0 {
+		clientConnTracker.counts[apiKeyID]--
+	}
+	remaining := clientConnTracker.counts[apiKeyID]
+	if remaining <= 0 {
+		delete(clientConnTracker.counts, apiKeyID)
+		return 0
+	}
+	return remaining
 }
 
 func extractAPIKey(c *fiber.Ctx) string {
@@ -150,69 +167,168 @@ func listClientTargets(ctx context.Context, db *gorm.DB, apiKeyID string) []clie
 	return out
 }
 
-// ClientRoutes registers SSE stream, client probe report, and API-key integration endpoints.
+func recordClientReport(
+	ctx context.Context,
+	db *gorm.DB,
+	records *archive.RecordStore,
+	apiKeyID string,
+	req clientReportRequest,
+) bool {
+	if strings.TrimSpace(req.ServerID) == "" {
+		return false
+	}
+	var srv model.Server
+	if err := db.WithContext(ctx).
+		Where("id = ? AND api_key_id = ? AND source = ?", req.ServerID, apiKeyID, "client").
+		First(&srv).Error; err != nil {
+		return false
+	}
+
+	shortReason := strings.TrimSpace(req.ReasonShort)
+	if shortReason == "" {
+		if req.OK {
+			shortReason = "OK"
+		} else {
+			shortReason = "Connection Timeout"
+		}
+	}
+	fullReason := strings.TrimSpace(req.ReasonFull)
+	if fullReason == "" {
+		if req.OK {
+			fullReason = "Client local probe succeeded."
+		} else {
+			fullReason = "Connection timed out or service unreachable."
+		}
+	}
+
+	monitor.RecordProbeResult(
+		ctx,
+		db,
+		records,
+		srv,
+		req.OK,
+		req.StatusCode,
+		req.ResponseTimeMs,
+		shortReason,
+		fullReason,
+		time.Now().UTC(),
+	)
+	return true
+}
+
+func markClientServersDisconnected(db *gorm.DB, records *archive.RecordStore, apiKeyID string) {
+	var servers []model.Server
+	if err := db.WithContext(context.Background()).
+		Where("source = ? AND api_key_id = ? AND is_active = ? AND status != ?", "client", apiKeyID, true, "paused").
+		Find(&servers).Error; err != nil {
+		return
+	}
+	now := time.Now().UTC()
+	for i := range servers {
+		monitor.RecordProbeResult(
+			context.Background(),
+			db,
+			records,
+			servers[i],
+			false,
+			0,
+			0,
+			"Client Disconnected",
+			"Client agent WebSocket connection closed.",
+			now,
+		)
+	}
+}
+
+// ClientRoutes registers WebSocket client agent endpoints and API-key integration endpoints.
 func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 	keySvc := apiKeyService.New(db)
 	authMW := requireAPIKey(keySvc)
+	monSvc := monitorsService.New(db, records)
 
 	clientGroup := v1.Group("/client", authMW)
-
-	clientGroup.Get("/stream", func(c *fiber.Ctx) error {
+	clientGroup.Use("/ws", realtime.WebSocketUpgradeMiddleware())
+	clientGroup.Get("/ws", func(c *fiber.Ctx) error {
 		apiKeyID, _ := c.Locals("api_key_id").(string)
 		formatParam := c.Query("format")
 		if formatParam == "" {
 			formatParam = c.Get("X-Lifetime-Format")
 		}
 		_ = syncClientFormat(c.UserContext(), db, apiKeyID, formatParam)
+		realtime.DefaultStatusHub.Broadcast("", "sync")
 
-		c.Set("Content-Type", "text/event-stream")
-		c.Set("Cache-Control", "no-cache")
-		c.Set("Connection", "keep-alive")
-		c.Set("X-Accel-Buffering", "no")
+		return websocket.New(func(conn *websocket.Conn) {
+			addClientConn(apiKeyID)
+			defer func() {
+				if removeClientConn(apiKeyID) == 0 {
+					markClientServersDisconnected(db, records, apiKeyID)
+				}
+			}()
 
-		c.Context().SetBodyStreamWriter(func(w *bufio.Writer) {
 			ch := realtime.DefaultClientHub.Subscribe(apiKeyID)
 			defer realtime.DefaultClientHub.Unsubscribe(apiKeyID, ch)
 
-			writeTargets := func() bool {
+			var writeMu sync.Mutex
+			writeTargets := func() error {
 				targets := listClientTargets(context.Background(), db, apiKeyID)
-				payload, err := json.Marshal(targets)
+				payload, err := json.Marshal(wsClientEnvelope{
+					Type:    "targets",
+					Targets: targets,
+				})
 				if err != nil {
-					return false
+					return err
 				}
-				if _, err := fmt.Fprintf(w, "event: targets\ndata: %s\n\n", payload); err != nil {
-					return false
-				}
-				return w.Flush() == nil
+				writeMu.Lock()
+				defer writeMu.Unlock()
+				return conn.WriteMessage(websocket.TextMessage, payload)
 			}
 
-			if !writeTargets() {
+			if err := writeTargets(); err != nil {
 				return
 			}
+
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for {
+					_, raw, err := conn.ReadMessage()
+					if err != nil {
+						return
+					}
+					var msg wsClientEnvelope
+					if err := json.Unmarshal(raw, &msg); err != nil {
+						continue
+					}
+					if msg.Type == "report" && msg.Report != nil {
+						recordClientReport(context.Background(), db, records, apiKeyID, *msg.Report)
+					}
+				}
+			}()
 
 			ticker := time.NewTicker(15 * time.Second)
 			defer ticker.Stop()
 
 			for {
 				select {
+				case <-done:
+					return
 				case _, ok := <-ch:
 					if !ok {
 						return
 					}
-					if !writeTargets() {
+					if err := writeTargets(); err != nil {
 						return
 					}
 				case <-ticker.C:
-					if _, err := fmt.Fprintf(w, ": keepalive\n\n"); err != nil {
-						return
-					}
-					if w.Flush() != nil {
+					writeMu.Lock()
+					err := conn.WriteMessage(websocket.PingMessage, []byte("keepalive"))
+					writeMu.Unlock()
+					if err != nil {
 						return
 					}
 				}
 			}
-		})
-		return nil
+		})(c)
 	})
 
 	clientGroup.Post("/report", func(c *fiber.Ctx) error {
@@ -224,108 +340,29 @@ func ClientRoutes(v1 fiber.Router, db *gorm.DB, records *archive.RecordStore) {
 		if strings.TrimSpace(req.ServerID) == "" {
 			return response.Error(c, fiber.StatusUnprocessableEntity, "server_id is required", "validation_error")
 		}
-
-		var srv model.Server
-		if err := db.WithContext(c.UserContext()).
-			Where("id = ? AND api_key_id = ? AND source = ?", req.ServerID, apiKeyID, "client").
-			First(&srv).Error; err != nil {
+		if !recordClientReport(c.UserContext(), db, records, apiKeyID, req) {
 			return response.Error(c, fiber.StatusNotFound, "Client server not found", "not_found")
 		}
-
-		shortReason := strings.TrimSpace(req.ReasonShort)
-		if shortReason == "" {
-			if req.OK {
-				shortReason = "OK"
-			} else {
-				shortReason = "Connection Timeout"
-			}
-		}
-		fullReason := strings.TrimSpace(req.ReasonFull)
-		if fullReason == "" {
-			if req.OK {
-				fullReason = "Client local probe succeeded."
-			} else {
-				fullReason = "Connection timed out or service unreachable."
-			}
-		}
-
-		monitor.RecordProbeResult(
-			c.UserContext(),
-			db,
-			records,
-			srv,
-			req.OK,
-			req.StatusCode,
-			req.ResponseTimeMs,
-			shortReason,
-			fullReason,
-			time.Now().UTC(),
-		)
 		return response.Success(c, fiber.Map{"recorded": true})
 	})
 
-	integrationGroup := v1.Group("/integration", authMW)
-	integrationGroup.Get("", func(c *fiber.Ctx) error {
-		var groups []model.Group
-		if err := db.WithContext(c.UserContext()).Preload("Monitors", func(tx *gorm.DB) *gorm.DB {
-			return tx.Order("created_at ASC")
-		}).Order("created_at ASC").Find(&groups).Error; err != nil {
+	handleIntegration := func(c *fiber.Ctx) error {
+		year := time.Now().UTC().Year()
+		if yearParam := strings.TrimSpace(c.Params("year")); yearParam != "" {
+			parsed, err := strconv.Atoi(yearParam)
+			if err != nil || parsed < 2000 || parsed > 2100 {
+				return response.Error(c, fiber.StatusBadRequest, "Invalid year parameter", "invalid_year")
+			}
+			year = parsed
+		}
+		data, err := monSvc.IntegrationOverview(c.UserContext(), year)
+		if err != nil {
 			return response.Error(c, fiber.StatusInternalServerError, err.Error(), "integration_failed")
 		}
+		return response.Success(c, data)
+	}
 
-		upCount, downCount, pausedCount, totalCount := 0, 0, 0, 0
-		dtoGroups := make([]integrationGroupDTO, 0, len(groups))
-		for i := range groups {
-			gDTO := integrationGroupDTO{
-				ID:   groups[i].ID,
-				Name: groups[i].Name,
-			}
-			if len(groups[i].Monitors) > 0 {
-				gDTO.Servers = make([]integrationMonitorDTO, 0, len(groups[i].Monitors))
-				for j := range groups[i].Monitors {
-					m := groups[i].Monitors[j]
-					totalCount++
-					switch m.Status {
-					case "down":
-						downCount++
-					case "paused":
-						pausedCount++
-					default:
-						upCount++
-					}
-					gDTO.Servers = append(gDTO.Servers, integrationMonitorDTO{
-						ID:                  m.ID,
-						Name:                m.Name,
-						Target:              m.Target,
-						Source:              m.Source,
-						Status:              m.Status,
-						ConsecutiveFailures: m.ConsecutiveFailures,
-						IsActive:            m.IsActive,
-						LastCheckedAt:       m.LastCheckedAt,
-						LastResponseTimeMs:  m.LastResponseTimeMs,
-					})
-				}
-			}
-			dtoGroups = append(dtoGroups, gDTO)
-		}
-
-		overall := "operational"
-		if downCount > 0 && upCount > 0 {
-			overall = "degraded"
-		} else if downCount > 0 && upCount == 0 {
-			overall = "down"
-		} else if totalCount > 0 && pausedCount == totalCount {
-			overall = "paused"
-		}
-
-		return response.Success(c, fiber.Map{
-			"overall_status": overall,
-			"total_count":    totalCount,
-			"up_count":       upCount,
-			"down_count":     downCount,
-			"paused_count":   pausedCount,
-			"groups":         dtoGroups,
-			"updated_at":     time.Now().UTC().Format(time.RFC3339),
-		})
-	})
+	integrationGroup := v1.Group("/integration", authMW)
+	integrationGroup.Get("/", handleIntegration)
+	integrationGroup.Get("/:year", handleIntegration)
 }

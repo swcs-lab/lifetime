@@ -251,7 +251,7 @@ async function handleGenerate() {
         <div class="flex items-center gap-2">
           <Terminal class="w-4 h-4 text-[#10b981]" />
           <h2 class="text-[17px] font-bold text-[#131a26] dark:text-white">
-            Add Client (SSE Agent)
+            Add Client (WebSocket Agent)
           </h2>
         </div>
         <button

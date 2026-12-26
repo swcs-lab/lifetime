@@ -2,7 +2,7 @@
 defineOptions({ name: 'StatusDetailPage' })
 import { useQuery } from '@pinia/colada'
 import { ArrowLeft, Calendar as CalendarIcon } from 'lucide-vue-next'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import AudioSplash from '@/components/status/AudioSplash.vue'
 import ResponseTimeChart from '@/components/status/ResponseTimeChart.vue'
@@ -10,6 +10,7 @@ import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import UptimeBar90 from '@/components/status/UptimeBar90.vue'
 import YearSelect from '@/components/status/YearSelect.vue'
+import { useStatusSocket } from '@/composables/useStatusSocket'
 import { fetchMonitorDetail, type PublicEventItem } from '@/services/status.service'
 import { useStatusStore } from '@/stores/statusStore'
 
@@ -46,18 +47,11 @@ watch(
   { immediate: true },
 )
 
-let timer: number | undefined
-onMounted(() => {
-  statusStore.resetCountdown(60)
-  timer = window.setInterval(() => {
-    if (statusStore.tickCountdown()) {
-      void refetch()
-    }
-  }, 1000)
+useStatusSocket(() => {
+  void refetch()
 })
 
 onUnmounted(() => {
-  if (timer) window.clearInterval(timer)
   statusStore.stopAlarm()
 })
 

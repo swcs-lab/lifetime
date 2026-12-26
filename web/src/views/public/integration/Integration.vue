@@ -7,6 +7,7 @@ import { RouterLink } from 'vue-router'
 import CodeEditor from '@/components/common/CodeEditor.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
+import YearSelect from '@/components/status/YearSelect.vue'
 import { createApiKey, listApiKeys, regenerateApiKey } from '@/services/admin.service'
 import { useAuthStore } from '@/stores/authStore'
 
@@ -23,6 +24,7 @@ const { data: apiKeys } = useQuery({
 
 const manualApiKey = ref('')
 const selectedKeyId = ref('')
+const selectedYear = ref(new Date().getUTCFullYear())
 const plainKeyMap = ref<Record<string, string>>({})
 
 const selectedKeyRecord = computed(() =>
@@ -94,7 +96,7 @@ const jsonResponse = ref('')
 
 const endpointUrl = computed(() => {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
-  return `${origin}/api/v1/integration`
+  return `${origin}/api/v1/integration/${selectedYear.value}`
 })
 
 async function handleSubmit() {
@@ -158,14 +160,17 @@ async function handleSubmit() {
       </div>
 
       <div class="status-card p-6 space-y-5">
-        <div class="flex items-center gap-2.5">
-          <Code2 class="w-5 h-5 text-[#10b981]" />
-          <div>
-            <h2 class="text-[19px] font-bold text-[#131a26] dark:text-white">API Integration</h2>
-            <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
-              Query real-time server & group status via JSON API using your API Key.
-            </p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <Code2 class="w-5 h-5 text-[#10b981]" />
+            <div>
+              <h2 class="text-[19px] font-bold text-[#131a26] dark:text-white">API Integration</h2>
+              <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
+                Query real-time server & group status via JSON API using your API Key.
+              </p>
+            </div>
           </div>
+          <YearSelect v-model="selectedYear" />
         </div>
 
         <form class="space-y-4" @submit.prevent="handleSubmit">

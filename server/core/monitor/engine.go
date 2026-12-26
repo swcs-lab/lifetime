@@ -13,6 +13,7 @@ import (
 
 	"lifetime/server/core/archive"
 	"lifetime/server/core/notifier"
+	"lifetime/server/core/realtime"
 	"lifetime/server/modules/monitors/model"
 	notifModel "lifetime/server/modules/notifications/model"
 )
@@ -189,6 +190,7 @@ func RecordProbeResult(
 	}
 
 	_ = db.WithContext(ctx).Model(&model.Server{}).Where("id = ?", m.ID).Updates(updates).Error
+	realtime.DefaultStatusHub.Broadcast(m.ID, status)
 }
 
 func dispatchNotifications(ctx context.Context, db *gorm.DB, m model.Server, status, code, shortReason, fullReason string, now time.Time) {

@@ -59,7 +59,7 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 		Level: compress.LevelBestSpeed,
 		Next: func(c *fiber.Ctx) bool {
 			p := c.Path()
-			return strings.HasPrefix(p, "/ws") || strings.HasPrefix(p, "/api/v1/client/stream")
+			return strings.HasPrefix(p, "/ws") || strings.HasPrefix(p, "/api/v1/client/ws")
 		},
 	}))
 	app.Use(logger.New(logger.Config{
@@ -80,6 +80,7 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 		}
 		return realtime.HotReloadWebSocketHandler(bootID)(c)
 	})
+	app.Get("/ws/status", realtime.StatusWebSocketHandler())
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/health", func(c *fiber.Ctx) error {

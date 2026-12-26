@@ -2,8 +2,6 @@
 package main
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
@@ -18,6 +16,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/fasthttp/websocket"
 
 	"lifetime/server/version"
 )
@@ -38,6 +38,12 @@ type reportPayload struct {
 	ReasonFull     string `json:"reason_full"`
 }
 
+type wsEnvelope struct {
+	Type    string         `json:"type"`
+	Targets []clientTarget `json:"targets,omitempty"`
+	Report  *reportPayload `json:"report,omitempty"`
+}
+
 type targetStore struct {
 	mu      sync.RWMutex
 	targets []clientTarget
@@ -55,6 +61,12 @@ func (s *targetStore) List() []clientTarget {
 	out := make([]clientTarget, len(s.targets))
 	copy(out, s.targets)
 	return out
+}
+
+type lastProbeState struct {
+	hasSent    bool
+	ok         bool
+	lastSentAt time.Time
 }
 
 func main() {
@@ -82,8 +94,9 @@ func main() {
 	defer cancel()
 
 	store := &targetStore{}
+	reportCh := make(chan reportPayload, 128)
 	probeClient := &http.Client{
-		Timeout: 8 * time.Second,
+		Timeout: 900 * time.Millisecond,
 		Transport: &http.Transport{
 			MaxIdleConns:        50,
 			MaxIdleConnsPerHost: 10,
@@ -91,16 +104,40 @@ func main() {
 		},
 	}
 
-	go runSSELoop(ctx, serverURL, apiKey, formatStr, store)
-	runProbeLoop(ctx, serverURL, apiKey, probeClient, store)
+	go runWebSocketLoop(ctx, serverURL, apiKey, formatStr, store, reportCh)
+	runProbeLoop(ctx, probeClient, store, reportCh)
 	log.Println("Lifetime Client stopped cleanly.")
 }
 
-func runSSELoop(ctx context.Context, serverURL, apiKey, formatStr string, store *targetStore) {
-	streamClient := &http.Client{Timeout: 0}
-	streamURL := serverURL + "/api/v1/client/stream"
+func buildWSURL(serverURL, formatStr string) (string, error) {
+	u, err := url.Parse(serverURL)
+	if err != nil {
+		return "", err
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "https":
+		u.Scheme = "wss"
+	case "http":
+		u.Scheme = "ws"
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/api/v1/client/ws"
 	if formatStr != "" {
-		streamURL += "?format=" + url.QueryEscape(formatStr)
+		q := u.Query()
+		q.Set("format", formatStr)
+		u.RawQuery = q.Encode()
+	}
+	return u.String(), nil
+}
+
+func runWebSocketLoop(
+	ctx context.Context,
+	serverURL, apiKey, formatStr string,
+	store *targetStore,
+	reportCh <-chan reportPayload,
+) {
+	wsURL, err := buildWSURL(serverURL, formatStr)
+	if err != nil {
+		log.Fatalf("invalid server URL: %v", err)
 	}
 
 	for {
@@ -108,47 +145,34 @@ func runSSELoop(ctx context.Context, serverURL, apiKey, formatStr string, store 
 			return
 		}
 
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, streamURL, nil)
-		if err != nil {
-			log.Printf("SSE request error: %v", err)
-			return
-		}
-		req.Header.Set("Authorization", "Bearer "+apiKey)
-		req.Header.Set("Accept", "text/event-stream")
+		hdr := http.Header{}
+		hdr.Set("Authorization", "Bearer "+apiKey)
 
-		resp, err := streamClient.Do(req)
+		conn, resp, err := websocket.DefaultDialer.DialContext(ctx, wsURL, hdr)
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
-			log.Printf("SSE connect error: %v (retrying in 5s)", err)
+			log.Printf("WebSocket connect error: %v (retrying in 3s)", err)
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(5 * time.Second):
+			case <-time.After(3 * time.Second):
 				continue
 			}
 		}
 
-		if resp.StatusCode != http.StatusOK {
-			_ = resp.Body.Close()
-			log.Printf("SSE unexpected status %d (retrying in 10s)", resp.StatusCode)
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(10 * time.Second):
-				continue
-			}
-		}
-
-		log.Println("Connected to Lifetime server via SSE.")
-		readSSEStream(resp.Body, store)
-		_ = resp.Body.Close()
+		log.Println("Connected to Lifetime server via WebSocket.")
+		handleWebSocketConn(ctx, conn, store, reportCh)
+		_ = conn.Close()
 
 		if ctx.Err() != nil {
 			return
 		}
-		log.Println("SSE stream closed; reconnecting in 3s...")
+		log.Println("WebSocket disconnected; reconnecting in 3s...")
 		select {
 		case <-ctx.Done():
 			return
@@ -157,43 +181,118 @@ func runSSELoop(ctx context.Context, serverURL, apiKey, formatStr string, store 
 	}
 }
 
-func readSSEStream(r io.Reader, store *targetStore) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-
-	var eventName string
-	var dataBuf strings.Builder
-
-	for scanner.Scan() {
-		line := scanner.Text()
-		if line == "" {
-			if eventName == "targets" && dataBuf.Len() > 0 {
-				var list []clientTarget
-				if err := json.Unmarshal([]byte(dataBuf.String()), &list); err == nil {
-					store.Set(list)
-					log.Printf("Synced %d client target(s) via SSE.", len(list))
-				}
+func handleWebSocketConn(
+	ctx context.Context,
+	conn *websocket.Conn,
+	store *targetStore,
+	reportCh <-chan reportPayload,
+) {
+	readDone := make(chan struct{})
+	go func() {
+		defer close(readDone)
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
 			}
-			eventName = ""
-			dataBuf.Reset()
-			continue
-		}
-		if strings.HasPrefix(line, ":") {
-			continue
-		}
-		if strings.HasPrefix(line, "event:") {
-			eventName = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
-		} else if strings.HasPrefix(line, "data:") {
-			if dataBuf.Len() > 0 {
-				dataBuf.WriteByte('\n')
+			var msg wsEnvelope
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				continue
 			}
-			dataBuf.WriteString(strings.TrimSpace(strings.TrimPrefix(line, "data:")))
+			if msg.Type == "targets" {
+				store.Set(msg.Targets)
+				log.Printf("Synced %d target(s) from server", len(msg.Targets))
+			}
+		}
+	}()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-readDone:
+			return
+		case rep := <-reportCh:
+			payload, err := json.Marshal(wsEnvelope{
+				Type:   "report",
+				Report: &rep,
+			})
+			if err != nil {
+				continue
+			}
+			if err := conn.WriteMessage(websocket.TextMessage, payload); err != nil {
+				return
+			}
 		}
 	}
 }
 
-func runProbeLoop(ctx context.Context, serverURL, apiKey string, client *http.Client, store *targetStore) {
-	ticker := time.NewTicker(10 * time.Second)
+func runProbeLoop(
+	ctx context.Context,
+	probeClient *http.Client,
+	store *targetStore,
+	reportCh chan<- reportPayload,
+) {
+	var stateMu sync.Mutex
+	states := make(map[string]lastProbeState)
+
+	probeAll := func() {
+		targets := store.List()
+		if len(targets) == 0 {
+			return
+		}
+
+		var wg sync.WaitGroup
+		for _, t := range targets {
+			wg.Add(1)
+			go func(target clientTarget) {
+				defer wg.Done()
+				ok, code, ms, shortR, fullR := probeHTTP(ctx, probeClient, target.Target)
+				now := time.Now()
+
+				stateMu.Lock()
+				prev := states[target.ID]
+				shouldSend := !prev.hasSent || prev.ok != ok || now.Sub(prev.lastSentAt) >= 10*time.Second
+				if shouldSend {
+					states[target.ID] = lastProbeState{
+						hasSent:    true,
+						ok:         ok,
+						lastSentAt: now,
+					}
+				}
+				stateMu.Unlock()
+
+				if !shouldSend {
+					return
+				}
+
+				if !prev.hasSent || prev.ok != ok {
+					stateStr := "UP"
+					if !ok {
+						stateStr = "DOWN"
+					}
+					log.Printf("[%s] %s (%s) -> %s (%dms)", stateStr, target.Name, target.Target, shortR, ms)
+				}
+
+				rep := reportPayload{
+					ServerID:       target.ID,
+					OK:             ok,
+					StatusCode:     code,
+					ResponseTimeMs: ms,
+					ReasonShort:    shortR,
+					ReasonFull:     fullR,
+				}
+				select {
+				case reportCh <- rep:
+				default:
+				}
+			}(t)
+		}
+		wg.Wait()
+	}
+
+	probeAll()
+	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
 
 	for {
@@ -201,76 +300,33 @@ func runProbeLoop(ctx context.Context, serverURL, apiKey string, client *http.Cl
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			targets := store.List()
-			if len(targets) == 0 {
-				continue
-			}
-			var wg sync.WaitGroup
-			for i := range targets {
-				t := targets[i]
-				wg.Add(1)
-				go func(target clientTarget) {
-					defer wg.Done()
-					probeAndReport(ctx, serverURL, apiKey, client, target)
-				}(t)
-			}
-			wg.Wait()
+			probeAll()
 		}
 	}
 }
 
-func probeAndReport(ctx context.Context, serverURL, apiKey string, client *http.Client, t clientTarget) {
-	probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+func probeHTTP(ctx context.Context, client *http.Client, targetURL string) (bool, int, int64, string, string) {
+	reqCtx, cancel := context.WithTimeout(ctx, 900*time.Millisecond)
 	defer cancel()
 
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return false, 0, 0, "Invalid Target URL", "Target URL could not be parsed."
+	}
+	req.Header.Set("User-Agent", "Lifetime-Client/1.0")
+
 	start := time.Now()
-	req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, t.Target, nil)
-	report := reportPayload{ServerID: t.ID}
+	resp, err := client.Do(req)
+	elapsed := time.Since(start).Milliseconds()
 
 	if err != nil {
-		report.OK = false
-		report.ReasonShort = "Invalid URL"
-		report.ReasonFull = "Invalid client target URL."
-	} else {
-		req.Header.Set("User-Agent", "Lifetime-Client/1.0")
-		resp, err := client.Do(req)
-		elapsed := time.Since(start).Milliseconds()
-		if err != nil {
-			report.OK = false
-			report.ResponseTimeMs = 0
-			report.ReasonShort = "Connection Timeout"
-			report.ReasonFull = "Connection timed out or service unreachable."
-		} else {
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-			_ = resp.Body.Close()
-			report.StatusCode = resp.StatusCode
-			if resp.StatusCode >= 200 && resp.StatusCode < 400 {
-				report.OK = true
-				report.ResponseTimeMs = elapsed
-				report.ReasonShort = "OK"
-				report.ReasonFull = "Client local probe succeeded."
-			} else {
-				report.OK = false
-				report.ResponseTimeMs = 0
-				report.ReasonShort = http.StatusText(resp.StatusCode)
-				report.ReasonFull = fmt.Sprintf("Unexpected HTTP status %d", resp.StatusCode)
-			}
-		}
+		return false, 0, 0, "Connection Timeout", "Connection timed out or local service unreachable."
 	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
 
-	body, err := json.Marshal(report)
-	if err != nil {
-		return
+	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
+		return true, resp.StatusCode, elapsed, "OK", fmt.Sprintf("HTTP %d OK in %dms.", resp.StatusCode, elapsed)
 	}
-	repReq, err := http.NewRequestWithContext(ctx, http.MethodPost, serverURL+"/api/v1/client/report", bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	repReq.Header.Set("Authorization", "Bearer "+apiKey)
-	repReq.Header.Set("Content-Type", "application/json")
-	repResp, err := client.Do(repReq)
-	if err == nil {
-		_, _ = io.Copy(io.Discard, repResp.Body)
-		_ = repResp.Body.Close()
-	}
+	return false, resp.StatusCode, 0, fmt.Sprintf("HTTP %d", resp.StatusCode), fmt.Sprintf("Endpoint returned HTTP status %d.", resp.StatusCode)
 }

@@ -2,13 +2,14 @@
 defineOptions({ name: 'StatusHomePage' })
 import { useQuery } from '@pinia/colada'
 import { Calendar as CalendarIcon, Code2 } from 'lucide-vue-next'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import UptimeBar90 from '@/components/status/UptimeBar90.vue'
 import YearSelect from '@/components/status/YearSelect.vue'
+import { useStatusSocket } from '@/composables/useStatusSocket'
 import {
   fetchEventFeed,
   fetchMonitorList,
@@ -25,7 +26,7 @@ const { data: overview, isPending, refetch } = useQuery({
   query: () => fetchMonitorList(page.value, 50, selectedYear.value),
 })
 
-const { data: feed } = useQuery({
+const { data: feed, refetch: refetchFeed } = useQuery({
   key: () => ['public-events-7d', selectedYear.value],
   query: () => {
     const to = new Date()
@@ -51,18 +52,12 @@ watch(
   { immediate: true },
 )
 
-let timer: number | undefined
-onMounted(() => {
-  statusStore.resetCountdown()
-  timer = window.setInterval(() => {
-    if (statusStore.tickCountdown()) {
-      void refetch()
-    }
-  }, 1000)
+useStatusSocket(() => {
+  void refetch()
+  void refetchFeed()
 })
 
 onUnmounted(() => {
-  if (timer) window.clearInterval(timer)
   statusStore.stopAlarm()
 })
 

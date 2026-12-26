@@ -131,6 +131,88 @@ func (s *Service) groupNameMap(ctx context.Context) map[string]string {
 	return out
 }
 
+// IntegrationOverview returns grouped servers with full 90-day uptime and daily ratios for the given year.
+func (s *Service) IntegrationOverview(ctx context.Context, year int) (*model.IntegrationOverview, error) {
+	recDB, resolvedYear, err := s.resolveRecordDB(year)
+	if err != nil {
+		return nil, err
+	}
+
+	var groups []model.Group
+	if err := s.db.WithContext(ctx).Preload("Monitors", func(tx *gorm.DB) *gorm.DB {
+		return tx.Order("created_at ASC")
+	}).Order("created_at ASC").Find(&groups).Error; err != nil {
+		return nil, err
+	}
+
+	refNow := referenceTimeForYear(resolvedYear)
+	upCount, downCount, pausedCount, totalCount := 0, 0, 0, 0
+	dtoGroups := make([]model.IntegrationGroupDTO, 0, len(groups))
+
+	for i := range groups {
+		gDTO := model.IntegrationGroupDTO{
+			ID:   groups[i].ID,
+			Name: groups[i].Name,
+		}
+		if len(groups[i].Monitors) > 0 {
+			gDTO.Servers = make([]model.IntegrationServerDTO, 0, len(groups[i].Monitors))
+			for j := range groups[i].Monitors {
+				m := groups[i].Monitors[j]
+				m.GroupName = groups[i].Name
+				totalCount++
+				switch m.Status {
+				case "down":
+					downCount++
+				case "paused":
+					pausedCount++
+				default:
+					upCount++
+				}
+				summary := s.buildMonitorSummary(ctx, recDB, m, refNow, 90)
+				gDTO.Servers = append(gDTO.Servers, model.IntegrationServerDTO{
+					ID:                  m.ID,
+					Name:                m.Name,
+					Target:              m.Target,
+					Source:              m.Source,
+					Status:              m.Status,
+					StatusClass:         summary.StatusClass,
+					ConsecutiveFailures: m.ConsecutiveFailures,
+					IsActive:            m.IsActive,
+					Uptime90Days:        summary.Uptime90Days,
+					CheckIntervalLabel:  summary.CheckIntervalLabel,
+					LastCheckedAt:       m.LastCheckedAt,
+					LastResponseTimeMs:  m.LastResponseTimeMs,
+					DailyRatios:         summary.DailyRatios,
+				})
+			}
+		}
+		dtoGroups = append(dtoGroups, gDTO)
+	}
+
+	overallStatus := "operational"
+	if downCount > 0 && upCount > 0 {
+		overallStatus = "degraded"
+	} else if downCount > 0 && upCount == 0 {
+		overallStatus = "down"
+	} else if totalCount > 0 && pausedCount == totalCount {
+		overallStatus = "paused"
+	}
+
+	return &model.IntegrationOverview{
+		Year:           resolvedYear,
+		OverallStatus:  overallStatus,
+		DownCount:      downCount,
+		UpCount:        upCount,
+		PausedCount:    pausedCount,
+		TotalCount:     totalCount,
+		LatestDowntime: s.findLatestDowntime(ctx, recDB, ""),
+		OverallUptime:  s.computeOverallUptime(ctx, recDB, "", refNow),
+		OverallLatency: s.computeOverallLatency(ctx, recDB, "", refNow),
+		Groups:         dtoGroups,
+		UpdatedAt:      time.Now().UTC().Format(time.RFC3339),
+	}, nil
+}
+
 func (s *Service) findMonitorByIdentifier(ctx context.Context, identifier string) (model.Server, error) {
 	var m model.Server
 	trimmed := strings.TrimSpace(identifier)
