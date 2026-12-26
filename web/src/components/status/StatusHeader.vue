@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, ArrowLeft, Lock, RefreshCw } from 'lucide-vue-next'
+import { ArrowLeft, Lock, RefreshCw } from 'lucide-vue-next'
 import { RouterLink, useRoute } from 'vue-router'
 
 interface Props {
@@ -34,11 +34,11 @@ const route = useRoute()
       <!-- Brand + optional back -->
       <div class="flex items-center gap-3 min-w-0">
         <RouterLink to="/" class="flex items-center gap-2.5 group min-w-0">
-          <span
-            class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#10b981] to-[#059669] text-white flex items-center justify-center shadow-sm shrink-0"
-          >
-            <Activity class="w-5 h-5" />
-          </span>
+          <img
+            src="/logo.png"
+            alt="Lifetime Logo"
+            class="w-9 h-9 rounded-xl object-cover shadow-sm shrink-0"
+          />
           <div class="min-w-0">
             <h1 class="text-[17px] sm:text-[19px] font-bold tracking-tight text-[#131a26] truncate">
               {{ title }}

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'AuthLoginPage' })
-import { Activity, Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-vue-next'
+import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { z } from 'zod'
@@ -84,11 +84,11 @@ async function handleChangePassword() {
       <!-- Brand -->
       <div class="flex flex-col items-center mb-6 text-center">
         <RouterLink to="/" class="flex items-center gap-2.5 mb-2">
-          <span
-            class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#10b981] to-[#059669] text-white flex items-center justify-center shadow-sm"
-          >
-            <Activity class="w-6 h-6" />
-          </span>
+          <img
+            src="/logo.png"
+            alt="Lifetime Logo"
+            class="w-10 h-10 rounded-xl object-cover shadow-sm"
+          />
           <span class="text-[22px] font-bold tracking-tight text-[#131a26]">Lifetime</span>
         </RouterLink>
         <p class="text-[13px] text-[#687790]">SWCS Foundation · Self-Hosted Uptime Monitor</p>

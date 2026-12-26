@@ -1,7 +1,6 @@
 <script setup lang="ts">
 defineOptions({ name: 'AppAdminLayout' })
 import {
-  Activity,
   BarChart3,
   ExternalLink,
   FileText,
@@ -46,11 +45,7 @@ function handleLogout() {
       class="lg:hidden sticky top-0 z-30 bg-white border-b border-[#e5e5e5] px-4 py-3 flex items-center justify-between"
     >
       <RouterLink to="/app/dashboard" class="flex items-center gap-2">
-        <span
-          class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#10b981] to-[#059669] text-white flex items-center justify-center"
-        >
-          <Activity class="w-4 h-4" />
-        </span>
+        <img src="/logo.png" alt="Lifetime Logo" class="w-8 h-8 rounded-lg object-cover" />
         <span class="font-bold text-[16px]">Lifetime</span>
       </RouterLink>
 
@@ -78,11 +73,11 @@ function handleLogout() {
     >
       <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
         <RouterLink to="/app/dashboard" class="flex items-center gap-2.5" @click="mobileOpen = false">
-          <span
-            class="w-8 h-8 rounded-lg bg-gradient-to-br from-[#10b981] to-[#059669] text-white flex items-center justify-center shadow-sm"
-          >
-            <Activity class="w-4 h-4" />
-          </span>
+          <img
+            src="/logo.png"
+            alt="Lifetime Logo"
+            class="w-8 h-8 rounded-lg object-cover shadow-sm"
+          />
           <div>
             <div class="font-bold text-[16px] leading-tight">Lifetime</div>
             <div class="text-[11px] text-[#687790]">SWCS Foundation</div>
