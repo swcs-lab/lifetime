@@ -8,6 +8,7 @@ import {
   createApiKey,
   createServerGroup,
   listApiKeys,
+  regenerateApiKey,
   type ServerGroup,
 } from '@/services/admin.service'
 
@@ -209,7 +210,7 @@ const rowSchema = z.object({
   target: z.string().url('Each target must be a valid URL (e.g. http://127.0.0.1:8080/health)'),
 })
 
-function handleGenerate() {
+async function handleGenerate() {
   errorMsg.value = ''
   if (!selectedKeyId.value) {
     errorMsg.value = 'Please select or create an API Key first.'
@@ -222,6 +223,19 @@ function handleGenerate() {
       return
     }
   }
+
+  const found = apiKeys.value?.find((k) => k.id === selectedKeyId.value)
+  if (!plainKeyMap.value[selectedKeyId.value] && !found?.key_value) {
+    try {
+      const regen = await regenerateApiKey(selectedKeyId.value)
+      plainKeyMap.value[regen.api_key.id] = regen.plain_key
+      await queryCache.invalidateQueries({ key: ['app-api-keys'] })
+    } catch {
+      errorMsg.value = 'Failed to resolve API Key token.'
+      return
+    }
+  }
+
   generated.value = true
 }
 </script>

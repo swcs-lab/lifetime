@@ -1,12 +1,13 @@
 <script setup lang="ts">
 defineOptions({ name: 'AppApiKeysPage' })
 import { useQuery, useQueryCache } from '@pinia/colada'
-import { Check, Copy, KeyRound, Plus, Trash2, X } from 'lucide-vue-next'
+import { Check, Copy, KeyRound, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next'
 import { ref } from 'vue'
 import {
   createApiKey,
   deleteApiKey,
   listApiKeys,
+  regenerateApiKey,
   type ApiKeyItem,
 } from '@/services/admin.service'
 
@@ -56,6 +57,12 @@ async function confirmDelete() {
   if (!deletingKey.value) return
   await deleteApiKey(deletingKey.value.id)
   deletingKey.value = null
+  await queryCache.invalidateQueries({ key: ['app-api-keys'] })
+}
+
+async function handleRegenerate(k: ApiKeyItem) {
+  const res = await regenerateApiKey(k.id)
+  createdPlainKey.value = res.plain_key
   await queryCache.invalidateQueries({ key: ['app-api-keys'] })
 }
 
@@ -172,14 +179,24 @@ async function copyCreatedKey() {
               {{ new Date(k.created_at).toLocaleDateString() }}
             </td>
             <td class="py-3 px-4 text-right">
-              <button
-                type="button"
-                title="Delete API Key"
-                class="p-1.5 rounded-lg text-[#df484a] hover:bg-[#df484a]/10 cursor-pointer"
-                @click="deletingKey = k"
-              >
-                <Trash2 class="w-4 h-4" />
-              </button>
+              <div class="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  title="Regenerate API Key"
+                  class="p-1.5 rounded-lg text-[#687790] dark:text-[#94a3b8] hover:text-[#10b981] hover:bg-[#10b981]/10 cursor-pointer"
+                  @click="handleRegenerate(k)"
+                >
+                  <RefreshCw class="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Delete API Key"
+                  class="p-1.5 rounded-lg text-[#df484a] hover:bg-[#df484a]/10 cursor-pointer"
+                  @click="deletingKey = k"
+                >
+                  <Trash2 class="w-4 h-4" />
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>

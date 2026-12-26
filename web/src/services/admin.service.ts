@@ -116,6 +116,16 @@ export async function createApiKey(name: string): Promise<{ api_key: ApiKeyItem;
   return res.data
 }
 
+export async function regenerateApiKey(
+  id: string,
+): Promise<{ api_key: ApiKeyItem; plain_key: string }> {
+  const res = await parseResponse(
+    http.post(`api-keys/${id}/regenerate`).json(),
+    envelope(CreateApiKeyDataSchema),
+  )
+  return res.data
+}
+
 export async function deleteApiKey(id: string): Promise<void> {
   await http.delete(`api-keys/${id}`).json()
 }

@@ -17,5 +17,6 @@ func Routes(v1 fiber.Router, db *gorm.DB, jwtSecret string) {
 	group := v1.Group("/api-keys", middlewares.RequireAuth(jwtSecret))
 	group.Get("/", h.List)
 	group.Post("/", h.Create)
+	group.Post("/:id/regenerate", h.Regenerate)
 	group.Delete("/:id", h.Delete)
 }

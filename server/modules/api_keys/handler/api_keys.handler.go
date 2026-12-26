@@ -53,6 +53,22 @@ func (h *Handler) Create(c *fiber.Ctx) error {
 	}, "API key created")
 }
 
+// Regenerate handles POST /api/v1/api-keys/:id/regenerate.
+func (h *Handler) Regenerate(c *fiber.Ctx) error {
+	id := strings.TrimSpace(c.Params("id"))
+	if id == "" {
+		return response.Error(c, fiber.StatusBadRequest, "Invalid API key ID", "invalid_id")
+	}
+	rec, plain, err := h.svc.Regenerate(c.UserContext(), id)
+	if err != nil {
+		return response.Error(c, fiber.StatusNotFound, err.Error(), "not_found")
+	}
+	return response.Success(c, fiber.Map{
+		"api_key":   rec,
+		"plain_key": plain,
+	}, "API key regenerated")
+}
+
 // Delete handles DELETE /api/v1/api-keys/:id.
 func (h *Handler) Delete(c *fiber.Ctx) error {
 	id := strings.TrimSpace(c.Params("id"))

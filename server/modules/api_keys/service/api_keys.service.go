@@ -38,14 +38,21 @@ func (s *Service) List(ctx context.Context) ([]model.APIKey, error) {
 	return list, nil
 }
 
-// Create generates a new API key and returns the saved record plus its plaintext token once.
-func (s *Service) Create(ctx context.Context, name string) (*model.APIKey, string, error) {
+func generatePlainAPIKey() (plain string, prefix string, err error) {
 	buf := make([]byte, 20)
 	if _, err := rand.Read(buf); err != nil {
+		return "", "", err
+	}
+	plain = "lt_live_" + hex.EncodeToString(buf)
+	return plain, plain[:16], nil
+}
+
+// Create generates a new API key and returns the saved record plus its plaintext token once.
+func (s *Service) Create(ctx context.Context, name string) (*model.APIKey, string, error) {
+	plain, prefix, err := generatePlainAPIKey()
+	if err != nil {
 		return nil, "", err
 	}
-	plain := "lt_live_" + hex.EncodeToString(buf)
-	prefix := plain[:16]
 
 	rec := &model.APIKey{
 		Name:      strings.TrimSpace(name),
@@ -57,6 +64,25 @@ func (s *Service) Create(ctx context.Context, name string) (*model.APIKey, strin
 		return nil, "", err
 	}
 	return rec, plain, nil
+}
+
+// Regenerate rotates an existing API key's token and persists its key_value.
+func (s *Service) Regenerate(ctx context.Context, id string) (*model.APIKey, string, error) {
+	var rec model.APIKey
+	if err := s.db.WithContext(ctx).Where("id = ?", strings.TrimSpace(id)).First(&rec).Error; err != nil {
+		return nil, "", errors.New("API key not found")
+	}
+	plain, prefix, err := generatePlainAPIKey()
+	if err != nil {
+		return nil, "", err
+	}
+	rec.KeyPrefix = prefix
+	rec.KeyValue = plain
+	rec.KeyHash = hashAPIKey(plain)
+	if err := s.db.WithContext(ctx).Save(&rec).Error; err != nil {
+		return nil, "", err
+	}
+	return &rec, plain, nil
 }
 
 // Delete removes an API key by UUIDv7 ID.

@@ -7,7 +7,7 @@ import { RouterLink } from 'vue-router'
 import CodeEditor from '@/components/common/CodeEditor.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
-import { createApiKey, listApiKeys } from '@/services/admin.service'
+import { createApiKey, listApiKeys, regenerateApiKey } from '@/services/admin.service'
 import { useAuthStore } from '@/stores/authStore'
 
 const authStore = useAuthStore()
@@ -33,7 +33,8 @@ watch(
   () => apiKeys.value,
   (list) => {
     if (list && list.length > 0 && !selectedKeyId.value) {
-      selectedKeyId.value = list[0]!.id
+      const withToken = list.find((k) => Boolean(k.key_value))
+      selectedKeyId.value = (withToken ?? list[0]!).id
     }
   },
   { immediate: true },
@@ -98,18 +99,29 @@ const endpointUrl = computed(() => {
 
 async function handleSubmit() {
   errorMsg.value = ''
-  const token = activeToken.value
-  if (!token) {
-    errorMsg.value = isLoggedIn.value
-      ? 'Selected API Key has no stored token (created before token storage). Please click "Add API Key" to create a new one.'
-      : 'Please enter your API Key.'
+  let token = activeToken.value
+
+  if (isLoggedIn.value && !selectedKeyId.value) {
+    errorMsg.value = 'Please select or create an API Key first.'
     return
   }
 
-  curlSnippet.value = `curl -sS \\\n  -H "Authorization: Bearer ${token}" \\\n  -H "Accept: application/json" \\\n  "${endpointUrl.value}"`
-
   loading.value = true
   try {
+    if (!token && isLoggedIn.value && selectedKeyId.value) {
+      const regen = await regenerateApiKey(selectedKeyId.value)
+      plainKeyMap.value[regen.api_key.id] = regen.plain_key
+      token = regen.plain_key
+      await queryCache.invalidateQueries({ key: ['integration-api-keys'] })
+    }
+
+    if (!token) {
+      errorMsg.value = 'Please enter your API Key.'
+      return
+    }
+
+    curlSnippet.value = `curl -sS \\\n  -H "Authorization: Bearer ${token}" \\\n  -H "Accept: application/json" \\\n  "${endpointUrl.value}"`
+
     const res = await fetch(endpointUrl.value, {
       headers: {
         Authorization: `Bearer ${token}`,
