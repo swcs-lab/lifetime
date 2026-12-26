@@ -1,3 +1,5 @@
+![Lifetime Banner](brand/readme-banner.png)
+
 # Lifetime
 
 <p>

@@ -4,6 +4,7 @@ import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { z } from 'zod'
+import logoSvg from '@/assets/logo.svg'
 import { useAuthStore } from '@/stores/authStore'
 
 const router = useRouter()
@@ -85,7 +86,7 @@ async function handleChangePassword() {
       <div class="flex flex-col items-center mb-6 text-center">
         <RouterLink to="/" class="flex items-center gap-2.5 mb-2">
           <img
-            src="/logo.svg"
+            :src="logoSvg"
             alt="Lifetime Logo"
             class="w-10 h-10 rounded-xl object-cover shadow-sm"
           />

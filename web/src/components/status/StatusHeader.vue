@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ArrowLeft, Lock, RefreshCw } from 'lucide-vue-next'
 import { RouterLink, useRoute } from 'vue-router'
+import logoSvg from '@/assets/logo.svg'
 
 interface Props {
   title?: string
@@ -35,7 +36,7 @@ const route = useRoute()
       <div class="flex items-center gap-3 min-w-0">
         <RouterLink to="/" class="flex items-center gap-2.5 group min-w-0">
           <img
-            src="/logo.svg"
+            :src="logoSvg"
             alt="Lifetime Logo"
             class="w-9 h-9 rounded-xl object-cover shadow-sm shrink-0"
           />
