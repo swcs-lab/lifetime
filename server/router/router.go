@@ -83,6 +83,7 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 
 	v1 := app.Group("/api/v1")
 	v1.Get("/health", func(c *fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "no-store")
 		sqlDB, err := db.DB()
 		dbOK := err == nil && sqlDB.Ping() == nil
 		return response.Success(c, fiber.Map{
@@ -93,6 +94,7 @@ func NewApp(db *gorm.DB, records *archive.RecordStore, webFS fs.FS, jwtSecret, v
 	})
 
 	v1.Get("/version", func(c *fiber.Ctx) error {
+		c.Set(fiber.HeaderCacheControl, "no-store")
 		if upd == nil {
 			return response.Success(c, updater.StatusResponse{CurrentVersion: version})
 		}

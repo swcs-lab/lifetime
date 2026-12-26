@@ -179,7 +179,10 @@ const VersionStatusSchema = z.object({
 export type VersionStatus = z.infer<typeof VersionStatusSchema>
 
 export async function fetchVersionStatus(): Promise<VersionStatus> {
-  const res = await parseResponse(http.get('version').json(), envelope(VersionStatusSchema))
+  const res = await parseResponse(
+    http.get('version', { cache: 'no-store' }).json(),
+    envelope(VersionStatusSchema),
+  )
   return res.data
 }
 

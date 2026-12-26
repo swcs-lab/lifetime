@@ -133,7 +133,7 @@ onMounted(async () => {
   await refreshVersionStatus()
   versionPollTimer = window.setInterval(() => {
     void refreshVersionStatus()
-  }, 30_000)
+  }, 10_000)
 })
 
 onUnmounted(() => {

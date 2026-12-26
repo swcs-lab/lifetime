@@ -23,7 +23,7 @@ import (
 const (
 	repoSlug       = "swcs-lab/lifetime"
 	latestAPIURL   = "https://api.github.com/repos/" + repoSlug + "/releases/latest"
-	pollInterval   = 15 * time.Minute
+	pollInterval   = 30 * time.Second
 	requestTimeout = 20 * time.Second
 )
 
@@ -44,6 +44,7 @@ type Manager struct {
 	currentVersion string
 	latestVersion  string
 	releaseURL     string
+	etag           string
 	lastCheckedAt  *time.Time
 	updating       bool
 	lastError      string
@@ -110,12 +111,27 @@ func (m *Manager) checkOnce(ctx context.Context) {
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "lifetime-updater")
 
+	m.mu.RLock()
+	etag := m.etag
+	m.mu.RUnlock()
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+
 	resp, err := m.httpClient.Do(req)
 	if err != nil {
 		log.Printf("updater: failed to check GitHub release: %v", err)
 		return
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotModified {
+		now := time.Now().UTC()
+		m.mu.Lock()
+		m.lastCheckedAt = &now
+		m.mu.Unlock()
+		return
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		log.Printf("updater: GitHub release check returned HTTP %d", resp.StatusCode)
@@ -133,10 +149,14 @@ func (m *Manager) checkOnce(ctx context.Context) {
 		return
 	}
 	now := time.Now().UTC()
+	newETag := strings.TrimSpace(resp.Header.Get("ETag"))
 
 	m.mu.Lock()
 	m.latestVersion = tag
 	m.releaseURL = strings.TrimSpace(rel.HTMLURL)
+	if newETag != "" {
+		m.etag = newETag
+	}
 	m.lastCheckedAt = &now
 	m.mu.Unlock()
 }
