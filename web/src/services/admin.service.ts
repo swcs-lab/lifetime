@@ -25,6 +25,7 @@ const ApiKeySchema = z.object({
   id: z.string(),
   name: z.string(),
   key_prefix: z.string(),
+  key_value: z.string().optional(),
   last_used_at: z.string().nullable().optional(),
   created_at: z.string(),
 })

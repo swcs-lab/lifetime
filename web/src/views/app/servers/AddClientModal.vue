@@ -150,6 +150,9 @@ const selectedApiKeyToken = computed(() => {
     return plainKeyMap.value[selectedKeyId.value]!
   }
   const found = apiKeys.value?.find((k) => k.id === selectedKeyId.value)
+  if (found?.key_value) {
+    return found.key_value
+  }
   return found ? `${found.key_prefix}***_REPLACE_WITH_FULL_KEY` : '<YOUR_API_KEY>'
 })
 

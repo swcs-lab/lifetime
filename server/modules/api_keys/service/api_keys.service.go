@@ -50,6 +50,7 @@ func (s *Service) Create(ctx context.Context, name string) (*model.APIKey, strin
 	rec := &model.APIKey{
 		Name:      strings.TrimSpace(name),
 		KeyPrefix: prefix,
+		KeyValue:  plain,
 		KeyHash:   hashAPIKey(plain),
 	}
 	if err := s.db.WithContext(ctx).Create(rec).Error; err != nil {
