@@ -27,6 +27,11 @@ var embeddedFrontend embed.FS
 var Version = "0.1.0"
 
 func main() {
+	if len(os.Args) >= 2 && (os.Args[1] == "version" || os.Args[1] == "--version" || os.Args[1] == "-v") {
+		fmt.Println(Version)
+		return
+	}
+
 	cfg := config.Load()
 
 	db, err := config.NewDatabase(cfg.DBPath)
