@@ -22,19 +22,12 @@ const { data: apiKeys } = useQuery({
 })
 
 const manualApiKey = ref('')
-const legacyTokenInput = ref('')
 const selectedKeyId = ref('')
 const plainKeyMap = ref<Record<string, string>>({})
 
 const selectedKeyRecord = computed(() =>
   apiKeys.value?.find((k) => k.id === selectedKeyId.value) ?? null,
 )
-
-const needsLegacyTokenInput = computed(() => {
-  if (!isLoggedIn.value || !selectedKeyRecord.value) return false
-  if (plainKeyMap.value[selectedKeyRecord.value.id]) return false
-  return !selectedKeyRecord.value.key_value
-})
 
 watch(
   () => apiKeys.value,
@@ -89,7 +82,7 @@ const activeToken = computed(() => {
   if (selectedKeyRecord.value?.key_value) {
     return selectedKeyRecord.value.key_value
   }
-  return legacyTokenInput.value.trim()
+  return ''
 })
 
 const loading = ref(false)
@@ -108,7 +101,7 @@ async function handleSubmit() {
   const token = activeToken.value
   if (!token) {
     errorMsg.value = isLoggedIn.value
-      ? 'Full API Key token is required. Click "Add API Key" to generate a new key or paste your full key.'
+      ? 'Selected API Key has no stored token (created before token storage). Please click "Add API Key" to create a new one.'
       : 'Please enter your API Key.'
     return
   }
@@ -210,22 +203,6 @@ async function handleSubmit() {
                 <KeyRound class="w-4 h-4 text-[#10b981]" />
                 <span>Add API Key</span>
               </button>
-            </div>
-
-            <div v-if="needsLegacyTokenInput" class="mt-3">
-              <label
-                for="integration-legacy-api-key"
-                class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1"
-              >
-                Full API Key Token (legacy key) <span class="text-[#df484a]">*</span>
-              </label>
-              <input
-                id="integration-legacy-api-key"
-                v-model="legacyTokenInput"
-                type="password"
-                placeholder="Paste full lt_live_... token or click Add API Key"
-                class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2 text-[13px] font-mono text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
-              />
             </div>
           </div>
 
