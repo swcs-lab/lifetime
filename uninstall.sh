@@ -2,6 +2,7 @@
 set -euo pipefail
 
 BINARY_NAME="lifetime"
+LAUNCHD_LABEL="tech.swcs.lifetime"
 
 info() { printf "\033[1;32m==>\033[0m %s\n" "$*"; }
 warn() { printf "\033[1;33m[warn]\033[0m %s\n" "$*"; }
@@ -19,7 +20,7 @@ remove_file() {
     warn "Cannot remove ${target}: permission denied."
     return
   fi
-  info "Removed binary: ${target}"
+  info "Removed: ${target}"
 }
 
 remove_dir() {
@@ -38,19 +39,42 @@ remove_dir() {
   info "Removed database directory: ${dir}"
 }
 
-main() {
-  info "Uninstalling Lifetime..."
-
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet lifetime 2>/dev/null; then
-    info "Stopping lifetime systemd service..."
-    sudo systemctl stop lifetime || true
-    sudo systemctl disable lifetime || true
+cleanup_services() {
+  # Linux systemd cleanup
+  if command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet lifetime 2>/dev/null; then
+      info "Stopping lifetime systemd service..."
+      sudo systemctl stop lifetime || true
+    fi
+    if systemctl is-enabled --quiet lifetime 2>/dev/null; then
+      info "Disabling lifetime systemd service..."
+      sudo systemctl disable lifetime || true
+    fi
+    if [ -f "/etc/systemd/system/lifetime.service" ]; then
+      remove_file "/etc/systemd/system/lifetime.service"
+      sudo systemctl daemon-reload || true
+    fi
   fi
 
+  # macOS launchd cleanup
+  local plist="${HOME}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"
+  if [ -f "$plist" ]; then
+    info "Unloading macOS LaunchAgent..."
+    launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
+    remove_file "$plist"
+  fi
+
+  # Stop any remaining process
   if pgrep -x "$BINARY_NAME" >/dev/null 2>&1; then
     info "Stopping running lifetime process..."
     pkill -x "$BINARY_NAME" || true
   fi
+}
+
+main() {
+  info "Uninstalling Lifetime..."
+
+  cleanup_services
 
   local found=false
   for path in \
@@ -87,6 +111,8 @@ main() {
       info "Database dan storage telah dihapus."
       ;;
     *)
+      # Clean up only log file if keeping database
+      rm -f "${HOME}/.local/share/lifetime/lifetime.log" 2>/dev/null || true
       info "Database SQLite dipertahankan (tidak dihapus)."
       ;;
   esac

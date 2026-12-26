@@ -4,6 +4,7 @@ set -euo pipefail
 REPO="swcs-lab/lifetime"
 GITHUB_API="https://api.github.com/repos/${REPO}/releases/latest"
 BINARY_NAME="lifetime"
+LAUNCHD_LABEL="tech.swcs.lifetime"
 
 info()  { printf "\033[1;32m==>\033[0m %s\n" "$*"; }
 warn()  { printf "\033[1;33m[warn]\033[0m %s\n" "$*"; }
@@ -26,7 +27,6 @@ detect_arch() {
 }
 
 resolve_install_dir() {
-  # Prefer standard PATH directories so `lifetime` is directly runnable everywhere
   if [ -d "/opt/homebrew/bin" ] && [ -w "/opt/homebrew/bin" ] && echo ":$PATH:" | grep -q ":/opt/homebrew/bin:"; then
     echo "/opt/homebrew/bin"
     return
@@ -49,11 +49,9 @@ ensure_path_profile() {
   fi
   local export_line="export PATH=\"${dir}:\$PATH\""
   for rc in "${HOME}/.zshrc" "${HOME}/.bashrc" "${HOME}/.profile"; do
-    if [ -f "$rc" ]; then
-      if ! grep -Fq "$dir" "$rc"; then
-        printf "\n# Added by Lifetime installer\n%s\n" "$export_line" >> "$rc"
-        info "Added ${dir} to PATH in ${rc}"
-      fi
+    if [ -f "$rc" ] && ! grep -Fq "$dir" "$rc"; then
+      printf "\n# Added by Lifetime installer\n%s\n" "$export_line" >> "$rc"
+      info "Added ${dir} to PATH in ${rc}"
     fi
   done
   export PATH="${dir}:${PATH}"
@@ -85,6 +83,128 @@ verify_checksum() {
     error "Checksum mismatch for ${asset_name}! Expected ${expected}, got ${actual}."
   fi
   info "SHA256 checksum verified."
+}
+
+stop_service_if_running() {
+  local os="$1"
+  if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1; then
+    if systemctl is-active --quiet lifetime 2>/dev/null; then
+      info "Stopping existing lifetime systemd service..."
+      sudo systemctl stop lifetime || true
+    fi
+  elif [ "$os" = "darwin" ]; then
+    local plist="${HOME}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"
+    if [ -f "$plist" ]; then
+      launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
+    fi
+  fi
+  if pgrep -x "$BINARY_NAME" >/dev/null 2>&1; then
+    pkill -x "$BINARY_NAME" || true
+    sleep 1
+  fi
+}
+
+setup_linux_systemd() {
+  local bin_path="$1"
+  local data_dir="/var/lib/lifetime"
+  local unit_file="/etc/systemd/system/lifetime.service"
+
+  info "Configuring systemd service (auto-start on boot + auto-restart)..."
+  sudo mkdir -p "$data_dir"
+  sudo tee "$unit_file" >/dev/null <<EOF
+[Unit]
+Description=Lifetime Uptime Monitor (SWCS Foundation)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${data_dir}
+ExecStart=${bin_path}
+Restart=always
+RestartSec=3
+Environment=APP_ENV=production
+Environment=PORT=3000
+Environment=LIFETIME_DB_PATH=${data_dir}/database.db
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  sudo systemctl daemon-reload
+  sudo systemctl enable lifetime
+  sudo systemctl restart lifetime
+  info "Lifetime service is running and enabled on boot (http://127.0.0.1:3000)."
+}
+
+setup_macos_launchd() {
+  local bin_path="$1"
+  local data_dir="${HOME}/.local/share/lifetime"
+  local launch_dir="${HOME}/Library/LaunchAgents"
+  local plist="${launch_dir}/${LAUNCHD_LABEL}.plist"
+
+  info "Configuring macOS LaunchAgent (auto-start on login + auto-restart)..."
+  mkdir -p "$data_dir" "$launch_dir"
+
+  cat > "$plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LAUNCHD_LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${bin_path}</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>${data_dir}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>APP_ENV</key>
+    <string>production</string>
+    <key>PORT</key>
+    <string>3000</string>
+    <key>LIFETIME_DB_PATH</key>
+    <string>${data_dir}/database.db</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>${data_dir}/lifetime.log</string>
+  <key>StandardErrorPath</key>
+  <string>${data_dir}/lifetime.log</string>
+</dict>
+</plist>
+EOF
+
+  launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || launchctl unload "$plist" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$plist" 2>/dev/null || launchctl load -w "$plist"
+  info "Lifetime LaunchAgent is running and enabled on startup (http://127.0.0.1:3000)."
+}
+
+setup_background_fallback() {
+  local bin_path="$1"
+  local data_dir="${HOME}/.local/share/lifetime"
+  mkdir -p "$data_dir"
+  info "Starting Lifetime in background (nohup)..."
+  APP_ENV=production PORT=3000 LIFETIME_DB_PATH="${data_dir}/database.db" \
+    nohup "$bin_path" > "${data_dir}/lifetime.log" 2>&1 < /dev/null &
+  info "Lifetime started in background (log: ${data_dir}/lifetime.log)."
+}
+
+start_and_enable_service() {
+  local os="$1"
+  local bin_path="$2"
+  if [ "$os" = "linux" ] && command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+    setup_linux_systemd "$bin_path"
+  elif [ "$os" = "darwin" ]; then
+    setup_macos_launchd "$bin_path"
+  else
+    setup_background_fallback "$bin_path"
+  fi
 }
 
 main() {
@@ -123,7 +243,8 @@ main() {
     current_version="$("$existing_bin" version 2>/dev/null | head -n 1 | tr -d '[:space:]' || echo "unknown")"
     info "Existing installation found at ${existing_bin} (version: ${current_version})"
     if [ "$current_version" = "$latest_tag" ]; then
-      info "Lifetime is already up to date (${latest_tag})."
+      info "Lifetime is already up to date (${latest_tag}). Ensuring service is running..."
+      start_and_enable_service "$os" "$existing_bin"
       exit 0
     fi
     is_upgrade=true
@@ -145,6 +266,8 @@ main() {
 
   chmod +x "${tmp_dir}/${BINARY_NAME}"
 
+  stop_service_if_running "$os"
+
   local install_dir target_path
   if [ -n "$existing_bin" ]; then
     install_dir="$(dirname "$existing_bin")"
@@ -153,7 +276,7 @@ main() {
   fi
   target_path="${install_dir}/${BINARY_NAME}"
 
-  if [ -w "$install_dir" ] 2>/dev/null || [ ! -e "$install_dir" ] && mkdir -p "$install_dir" 2>/dev/null; then
+  if [ -w "$install_dir" ] 2>/dev/null || { [ ! -e "$install_dir" ] && mkdir -p "$install_dir" 2>/dev/null; }; then
     mv -f "${tmp_dir}/${BINARY_NAME}" "$target_path"
   else
     info "Elevated permissions required to install to ${install_dir}..."
@@ -163,6 +286,7 @@ main() {
   fi
 
   ensure_path_profile "$install_dir"
+  start_and_enable_service "$os" "$target_path"
 
   local installed_ver
   installed_ver="$("$target_path" version 2>/dev/null || echo "$latest_tag")"
@@ -171,7 +295,6 @@ main() {
   else
     info "Lifetime installed successfully (${installed_ver}) at ${target_path}."
   fi
-  info "Run 'lifetime' to start the server, or 'lifetime version' to check the version."
 }
 
 main "$@"
