@@ -1,9 +1,10 @@
 <script setup lang="ts">
 defineOptions({ name: 'StatusDetailPage' })
 import { useQuery } from '@pinia/colada'
-import { Calendar as CalendarIcon } from 'lucide-vue-next'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { ArrowLeft, Calendar as CalendarIcon } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import AudioSplash from '@/components/status/AudioSplash.vue'
 import ResponseTimeChart from '@/components/status/ResponseTimeChart.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
@@ -31,6 +32,15 @@ const { data: detail, isPending, refetch } = useQuery({
   },
 })
 
+watch(
+  () => [detail.value?.monitor.status, statusStore.soundUnlocked] as const,
+  ([status, unlocked]) => {
+    if (unlocked && status === 'down') {
+      statusStore.playAlarm()
+    }
+  },
+)
+
 let timer: number | undefined
 onMounted(() => {
   statusStore.resetCountdown(60)
@@ -57,17 +67,27 @@ const formattedUpdated = computed(() => {
 
 <template>
   <div class="min-h-screen flex flex-col">
+    <AudioSplash />
+
     <StatusHeader
-      :title="detail?.title ?? 'Lifetime Application Status'"
+      :title="detail?.title ?? 'Lifetime Status'"
       subtitle="Service status"
-      back-label="Back to list"
-      back-to="/"
       :last-updated="formattedUpdated"
       :countdown="statusStore.countdown"
       :show-countdown="true"
     />
 
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
+      <div class="mb-4">
+        <RouterLink
+          to="/"
+          class="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
+        >
+          <ArrowLeft class="w-4 h-4" />
+          <span>Back to list</span>
+        </RouterLink>
+      </div>
+
       <!-- Detail Status Banner -->
       <section class="status-card p-6 mb-7 flex flex-wrap items-center justify-between gap-4">
         <div class="flex items-center gap-4">
@@ -82,16 +102,16 @@ const formattedUpdated = computed(() => {
             }"
           />
           <div>
-            <h2 class="text-[22px] font-bold text-[#131a26] m-0">
+            <h2 class="text-[22px] font-bold text-[#131a26] dark:text-white m-0">
               {{ detail?.monitor.name ?? 'Loading...' }}
             </h2>
-            <div class="text-[13px] text-[#687790] mt-0.5">
+            <div class="text-[13px] text-[#687790] dark:text-[#94a3b8] mt-0.5">
               {{ detail?.monitor.check_interval_label }}
             </div>
           </div>
         </div>
 
-        <div class="text-[14px] text-[#687790] max-w-md sm:text-right">
+        <div class="text-[14px] text-[#687790] dark:text-[#94a3b8] max-w-md sm:text-right">
           <template v-if="detail?.latest_downtime">
             Last downtime recorded on {{ detail.latest_downtime.recorded_at }}
             ({{ detail.latest_downtime.duration }}).
@@ -103,12 +123,13 @@ const formattedUpdated = computed(() => {
       <!-- Uptime 90 days -->
       <section class="mb-7">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 class="text-[18px] font-bold text-[#131a26]">
-            Uptime <small class="text-[#687790] font-normal ml-1">Last 90 days</small>
+          <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white">
+            Uptime
+            <small class="text-[#687790] dark:text-[#94a3b8] font-normal ml-1">Last 90 days</small>
           </h2>
           <RouterLink
             :to="`/${monitorId}/calendar`"
-            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] hover:text-[#131a26]"
+            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white"
           >
             <CalendarIcon class="w-4 h-4" />
             <span>View full history</span>
@@ -116,39 +137,44 @@ const formattedUpdated = computed(() => {
         </div>
 
         <div class="status-card p-5">
-          <div v-if="isPending && !detail" class="h-12 bg-[#f0f2f5] rounded animate-pulse" />
+          <div
+            v-if="isPending && !detail"
+            class="h-12 bg-[#f0f2f5] dark:bg-[#1e293b] rounded animate-pulse"
+          />
           <UptimeBar90 v-else-if="detail" :ratios="detail.monitor.daily_ratios" />
         </div>
       </section>
 
       <!-- Overall Uptime -->
       <section class="mb-7">
-        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">Overall Uptime</h2>
+        <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white mb-3">Overall Uptime</h2>
         <div class="status-card p-5">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:divide-x sm:divide-[#e5e5e5]">
+          <div
+            class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:divide-x sm:divide-[#e5e5e5] dark:sm:divide-[#243044]"
+          >
             <div class="sm:pr-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ detail?.overall_uptime.last_24_hours ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ detail?.overall_uptime.last_24_hours ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 24 hours</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 24 hours</div>
             </div>
             <div class="sm:px-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ detail?.overall_uptime.last_7_days ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ detail?.overall_uptime.last_7_days ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 7 days</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 7 days</div>
             </div>
             <div class="sm:px-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ detail?.overall_uptime.last_30_days ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ detail?.overall_uptime.last_30_days ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 30 days</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 30 days</div>
             </div>
             <div class="sm:pl-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ detail?.overall_uptime.last_90_days ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ detail?.overall_uptime.last_90_days ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 90 days</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 90 days</div>
             </div>
           </div>
         </div>
@@ -156,32 +182,33 @@ const formattedUpdated = computed(() => {
 
       <!-- Response Time -->
       <section class="mb-7">
-        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">
-          Response Time <small class="text-[#687790] font-normal ml-1">Last 90 days</small>
+        <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white mb-3">
+          Response Time
+          <small class="text-[#687790] dark:text-[#94a3b8] font-normal ml-1">Last 90 days</small>
         </h2>
         <div class="status-card p-5">
           <ResponseTimeChart :points="detail?.response_time.points ?? []" />
 
           <div
-            class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:divide-x sm:divide-[#e5e5e5] mt-5 pt-4 border-t border-[#e5e5e5]"
+            class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:divide-x sm:divide-[#e5e5e5] dark:sm:divide-[#243044] mt-5 pt-4 border-t border-[#e5e5e5] dark:border-[#243044]"
           >
             <div class="sm:pr-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
                 {{ detail?.response_time.avg_ms ?? 0 }} ms
               </div>
-              <div class="text-[13px] text-[#687790]">Avg. response time</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Avg. response time</div>
             </div>
             <div class="sm:px-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
                 {{ detail?.response_time.max_ms ?? 0 }} ms
               </div>
-              <div class="text-[13px] text-[#687790]">Max. response time</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Max. response time</div>
             </div>
             <div class="sm:pl-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
                 {{ detail?.response_time.min_ms ?? 0 }} ms
               </div>
-              <div class="text-[13px] text-[#687790]">Min. response time</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Min. response time</div>
             </div>
           </div>
         </div>
@@ -189,19 +216,25 @@ const formattedUpdated = computed(() => {
 
       <!-- Recent Events -->
       <section id="logs">
-        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">Recent events</h2>
+        <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white mb-3">Recent events</h2>
         <div class="status-card overflow-x-auto">
           <table class="w-full text-left border-collapse text-[14px]">
             <thead>
-              <tr class="border-b border-[#e5e5e5] text-[#687790] text-[12px] uppercase">
+              <tr
+                class="border-b border-[#e5e5e5] dark:border-[#243044] text-[#687790] dark:text-[#94a3b8] text-[12px] uppercase"
+              >
                 <th class="py-3 px-4 font-medium">Event</th>
                 <th class="py-3 px-4 font-medium">Date-Time</th>
                 <th class="py-3 px-4 font-medium">Reason</th>
                 <th class="py-3 px-4 font-medium">Duration</th>
               </tr>
             </thead>
-            <tbody class="divide-y divide-[#e5e5e5]">
-              <tr v-for="ev in loadedEvents" :key="ev.id" class="hover:bg-[#f8f9fb]">
+            <tbody class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
+              <tr
+                v-for="ev in loadedEvents"
+                :key="ev.id"
+                class="hover:bg-[#f8f9fb] dark:hover:bg-[#182130]"
+              >
                 <td class="py-3 px-4">
                   <span
                     class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold uppercase"
@@ -214,15 +247,17 @@ const formattedUpdated = computed(() => {
                     {{ ev.label }}
                   </span>
                 </td>
-                <td class="py-3 px-4 text-[#131a26]">{{ ev.date }}</td>
+                <td class="py-3 px-4 text-[#131a26] dark:text-white">{{ ev.date }}</td>
                 <td class="py-3 px-4">
-                  <span class="font-medium text-[#131a26]">{{ ev.reason_code }}</span>
-                  <span class="text-[#687790] ml-1.5">{{ ev.reason_short }}</span>
+                  <span class="font-medium text-[#131a26] dark:text-white">{{ ev.reason_code }}</span>
+                  <span class="text-[#687790] dark:text-[#94a3b8] ml-1.5">{{ ev.reason_short }}</span>
                 </td>
-                <td class="py-3 px-4 text-[#687790]">{{ ev.duration }}</td>
+                <td class="py-3 px-4 text-[#687790] dark:text-[#94a3b8]">{{ ev.duration }}</td>
               </tr>
               <tr v-if="loadedEvents.length === 0">
-                <td colspan="4" class="py-8 text-center text-[#687790]">No events recorded.</td>
+                <td colspan="4" class="py-8 text-center text-[#687790] dark:text-[#94a3b8]">
+                  No events recorded.
+                </td>
               </tr>
             </tbody>
           </table>
@@ -237,7 +272,7 @@ const formattedUpdated = computed(() => {
           >
             Load more events
           </button>
-          <em v-else class="text-[13px] text-[#687790]">That's all folks!</em>
+          <em v-else class="text-[13px] text-[#687790] dark:text-[#94a3b8]">That's all folks!</em>
         </div>
       </section>
     </main>

@@ -4,6 +4,7 @@ import { http, parseResponse } from '@/services/http'
 const DailyRatioSchema = z.object({
   date: z.string(),
   ratio: z.string(),
+  avg_latency_ms: z.number().optional().default(0),
   label: z.string(),
   color: z.string(),
 })

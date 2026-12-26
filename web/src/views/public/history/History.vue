@@ -4,6 +4,7 @@ import { useQuery } from '@pinia/colada'
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
+import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import { fetchEventFeed } from '@/services/status.service'
@@ -30,32 +31,41 @@ const { data: feed, isPending } = useQuery({
 
 <template>
   <div class="min-h-screen flex flex-col">
-    <StatusHeader
-      title="Lifetime Application Status"
-      subtitle="Service status"
-      back-label="See the current status"
-      back-to="/"
-      last-updated="Updates history view"
-    />
+    <AudioSplash />
+    <StatusHeader title="Lifetime Status" subtitle="Updates history view" />
 
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
-      <div class="flex flex-wrap items-center justify-between gap-4 mt-2 mb-5">
-        <h2 class="text-[22px] font-bold text-[#131a26] m-0">Status update history</h2>
+      <div class="mb-4">
+        <RouterLink
+          to="/"
+          class="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
+        >
+          <ArrowLeft class="w-4 h-4" />
+          <span>See the current status</span>
+        </RouterLink>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+        <h2 class="text-[22px] font-bold text-[#131a26] dark:text-white m-0">
+          Status update history
+        </h2>
 
         <div class="flex items-center gap-2">
           <button
             type="button"
-            class="p-2 rounded border border-[#e5e5e5] bg-white hover:bg-[#f1f4f8] text-[#131a26] cursor-pointer"
+            class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white cursor-pointer"
             @click="weekOffset += 1"
           >
             <ArrowLeft class="w-4 h-4" />
           </button>
-          <div class="px-3 py-1.5 rounded border border-[#e5e5e5] bg-white text-[13px] font-medium text-[#131a26]">
+          <div
+            class="px-3 py-1.5 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] text-[13px] font-medium text-[#131a26] dark:text-white"
+          >
             {{ range.label }}
           </div>
           <button
             type="button"
-            class="p-2 rounded border border-[#e5e5e5] bg-white hover:bg-[#f1f4f8] text-[#131a26] disabled:opacity-40 cursor-pointer"
+            class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white disabled:opacity-40 cursor-pointer"
             :disabled="weekOffset === 0"
             @click="weekOffset = Math.max(0, weekOffset - 1)"
           >
@@ -65,16 +75,16 @@ const { data: feed, isPending } = useQuery({
       </div>
 
       <div id="weekly-feed" class="status-card p-6">
-        <div v-if="isPending" class="py-8 text-center text-[14px] text-[#687790]">
+        <div v-if="isPending" class="py-8 text-center text-[14px] text-[#687790] dark:text-[#94a3b8]">
           Loading history...
         </div>
         <div
           v-else-if="!feed || (feed.announcements.length === 0 && feed.events.length === 0)"
-          class="py-8 text-center text-[14px] text-[#687790]"
+          class="py-8 text-center text-[14px] text-[#687790] dark:text-[#94a3b8]"
         >
           No updates for this date.
         </div>
-        <div v-else class="divide-y divide-[#e5e5e5]">
+        <div v-else class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
           <div v-for="ev in feed.events" :key="ev.id" class="py-4 first:pt-0 last:pb-0">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2.5">
@@ -88,14 +98,19 @@ const { data: feed, isPending } = useQuery({
                 >
                   {{ ev.label }}
                 </span>
-                <RouterLink :to="`/${ev.monitor_id}`" class="font-bold text-[#131a26] hover:underline">
+                <RouterLink
+                  :to="`/${ev.monitor_id}`"
+                  class="font-bold text-[#131a26] dark:text-white hover:underline"
+                >
                   {{ ev.monitor_name }}
                 </RouterLink>
               </div>
-              <span class="text-[13px] text-[#687790]">{{ ev.date }}</span>
+              <span class="text-[13px] text-[#687790] dark:text-[#94a3b8]">{{ ev.date }}</span>
             </div>
-            <p class="mt-1.5 text-[14px] text-[#687790]">
-              <strong class="text-[#131a26]">{{ ev.reason_code }} {{ ev.reason_short }}</strong>
+            <p class="mt-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8]">
+              <strong class="text-[#131a26] dark:text-white">
+                {{ ev.reason_code }} {{ ev.reason_short }}
+              </strong>
               — {{ ev.reason_full }}
               <span v-if="ev.duration && ev.duration !== '0 seconds'" class="ml-1">
                 (Duration: {{ ev.duration }})

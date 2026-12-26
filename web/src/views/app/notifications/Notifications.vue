@@ -198,10 +198,13 @@ async function confirmDelete() {
     <div
       v-if="deletingTarget"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-      @click.self="deletingTarget = null"
     >
-      <div class="w-full max-w-sm rounded-xl bg-white border border-[#e5e5e5] p-5 shadow-xl">
-        <h3 class="text-[16px] font-bold text-[#131a26]">Delete Notification Channel?</h3>
+      <div
+        class="w-full max-w-sm rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] p-5 shadow-xl"
+      >
+        <h3 class="text-[16px] font-bold text-[#131a26] dark:text-white">
+          Delete Notification Channel?
+        </h3>
         <p class="mt-1.5 text-[13px] text-[#687790]">
           Remove <strong class="text-[#131a26]">{{ deletingTarget.name }}</strong>?
         </p>

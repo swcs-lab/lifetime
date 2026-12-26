@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { X } from 'lucide-vue-next'
+import { ChevronDown, X } from 'lucide-vue-next'
 import { ref, watch } from 'vue'
 import { z } from 'zod'
 import type { NotificationChannel, NotificationPayload } from '@/services/admin.service'
@@ -110,11 +110,14 @@ function submit() {
   <div
     v-if="open"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-    @click.self="emit('close')"
   >
-    <div class="w-full max-w-md rounded-xl bg-white border border-[#e5e5e5] shadow-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
-        <h2 class="text-[17px] font-bold text-[#131a26]">
+    <div
+      class="w-full max-w-md rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] shadow-xl overflow-hidden"
+    >
+      <div
+        class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044] flex items-center justify-between"
+      >
+        <h2 class="text-[17px] font-bold text-[#131a26] dark:text-white">
           {{ editing ? 'Edit Notification Channel' : 'Add Notification Channel' }}
         </h2>
         <button
@@ -138,15 +141,22 @@ function submit() {
         </div>
 
         <div>
-          <label class="block text-[12px] font-medium text-[#131a26] mb-1">Provider</label>
-          <select
-            v-model="type"
-            class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3 py-2 text-[13px] focus:border-[#10b981] focus:outline-none"
-          >
-            <option value="discord">Discord Bot (Webhook)</option>
-            <option value="telegram">Telegram Bot</option>
-            <option value="webhook">Custom Webhook</option>
-          </select>
+          <label class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1">
+            Provider
+          </label>
+          <div class="relative">
+            <select
+              v-model="type"
+              class="appearance-none w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] pl-3 pr-9 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
+            >
+              <option value="discord">Discord Bot (Webhook)</option>
+              <option value="telegram">Telegram Bot</option>
+              <option value="webhook">Custom Webhook</option>
+            </select>
+            <ChevronDown
+              class="w-4 h-4 text-[#687790] dark:text-[#94a3b8] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            />
+          </div>
         </div>
 
         <div v-if="type === 'discord'">

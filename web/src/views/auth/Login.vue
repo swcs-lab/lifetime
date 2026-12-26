@@ -1,14 +1,16 @@
 <script setup lang="ts">
 defineOptions({ name: 'AuthLoginPage' })
-import { Eye, EyeOff, KeyRound, Lock, ShieldCheck } from 'lucide-vue-next'
+import { Eye, EyeOff, KeyRound, Lock, Moon, ShieldCheck, Sun } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { z } from 'zod'
 import logoSvg from '@/assets/logo.svg'
 import { useAuthStore } from '@/stores/authStore'
+import { useThemeStore } from '@/stores/themeStore'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const themeStore = useThemeStore()
 
 const password = ref('')
 const showPassword = ref(false)
@@ -80,7 +82,20 @@ async function handleChangePassword() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#f8f9fb] flex flex-col justify-center items-center px-4 py-8">
+  <div
+    class="min-h-screen bg-[#f8f9fb] dark:bg-[#0b0f17] flex flex-col justify-center items-center px-4 py-8 relative"
+  >
+    <!-- Top-Right Dark Mode Toggle -->
+    <button
+      type="button"
+      :title="themeStore.isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'"
+      class="fixed top-4 right-4 p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] text-[#687790] dark:text-[#e2e8f0] hover:text-[#131a26] dark:hover:text-white transition-colors cursor-pointer"
+      @click="themeStore.toggleDark()"
+    >
+      <Sun v-if="themeStore.isDark" class="w-4 h-4 text-[#f59e0b]" />
+      <Moon v-else class="w-4 h-4" />
+    </button>
+
     <div class="w-full max-w-md">
       <!-- Brand -->
       <div class="flex flex-col items-center mb-6 text-center">
@@ -90,9 +105,13 @@ async function handleChangePassword() {
             alt="Lifetime Logo"
             class="w-10 h-10 rounded-xl object-cover shadow-sm"
           />
-          <span class="text-[22px] font-bold tracking-tight text-[#131a26]">Lifetime</span>
+          <span class="text-[22px] font-bold tracking-tight text-[#131a26] dark:text-white">
+            Lifetime
+          </span>
         </RouterLink>
-        <p class="text-[13px] text-[#687790]">SWCS Foundation · Self-Hosted Uptime Monitor</p>
+        <p class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
+          SWCS Foundation · Self-Hosted Uptime Monitor
+        </p>
       </div>
 
       <!-- Card -->
@@ -101,15 +120,18 @@ async function handleChangePassword() {
         <template v-if="!authStore.isAuthenticated || !authStore.mustChangePassword">
           <div class="flex items-center gap-2 mb-1">
             <Lock class="w-4 h-4 text-[#10b981]" />
-            <h1 class="text-[18px] font-bold text-[#131a26]">Admin Sign In</h1>
+            <h1 class="text-[18px] font-bold text-[#131a26] dark:text-white">Admin Sign In</h1>
           </div>
-          <p class="text-[13px] text-[#687790] mb-5">
+          <p class="text-[13px] text-[#687790] dark:text-[#94a3b8] mb-5">
             Enter your admin password to access the Lifetime control panel.
           </p>
 
           <form class="space-y-4" @submit.prevent="handleLogin">
             <div>
-              <label for="login-password" class="block text-[13px] font-medium text-[#131a26] mb-1.5">
+              <label
+                for="login-password"
+                class="block text-[13px] font-medium text-[#131a26] dark:text-white mb-1.5"
+              >
                 Password
               </label>
               <div class="relative">
@@ -119,11 +141,11 @@ async function handleChangePassword() {
                   :type="showPassword ? 'text' : 'password'"
                   autocomplete="current-password"
                   placeholder="Enter admin password"
-                  class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] focus:border-[#10b981] focus:outline-none"
+                  class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
                 />
                 <button
                   type="button"
-                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] hover:text-[#131a26] cursor-pointer"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
                   @click="showPassword = !showPassword"
                 >
                   <EyeOff v-if="showPassword" class="w-4 h-4" />
@@ -142,7 +164,7 @@ async function handleChangePassword() {
             <button
               type="submit"
               :disabled="loading"
-              class="w-full rounded-lg bg-[#131a26] hover:bg-[#1f2937] disabled:opacity-60 text-white font-medium py-2.5 text-[14px] transition-colors cursor-pointer"
+              class="w-full rounded-lg bg-[#131a26] dark:bg-[#10b981] hover:bg-[#1f2937] dark:hover:bg-[#059669] disabled:opacity-60 text-white font-medium py-2.5 text-[14px] transition-colors cursor-pointer"
             >
               {{ loading ? 'Signing in...' : 'Sign In' }}
             </button>
@@ -153,15 +175,20 @@ async function handleChangePassword() {
         <template v-else>
           <div class="flex items-center gap-2 mb-1">
             <ShieldCheck class="w-5 h-5 text-[#10b981]" />
-            <h1 class="text-[18px] font-bold text-[#131a26]">Set Your New Password</h1>
+            <h1 class="text-[18px] font-bold text-[#131a26] dark:text-white">
+              Set Your New Password
+            </h1>
           </div>
-          <p class="text-[13px] text-[#687790] mb-5">
+          <p class="text-[13px] text-[#687790] dark:text-[#94a3b8] mb-5">
             You signed in with the default password. Please set a new password to secure your workspace.
           </p>
 
           <form class="space-y-4" @submit.prevent="handleChangePassword">
             <div>
-              <label for="new-password" class="block text-[13px] font-medium text-[#131a26] mb-1.5">
+              <label
+                for="new-password"
+                class="block text-[13px] font-medium text-[#131a26] dark:text-white mb-1.5"
+              >
                 New Password
               </label>
               <div class="relative">
@@ -171,11 +198,11 @@ async function handleChangePassword() {
                   :type="showNewPassword ? 'text' : 'password'"
                   autocomplete="new-password"
                   placeholder="Minimum 8 characters"
-                  class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] focus:border-[#10b981] focus:outline-none"
+                  class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2.5 pr-10 text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
                 />
                 <button
                   type="button"
-                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] hover:text-[#131a26] cursor-pointer"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
                   @click="showNewPassword = !showNewPassword"
                 >
                   <EyeOff v-if="showNewPassword" class="w-4 h-4" />
@@ -187,7 +214,7 @@ async function handleChangePassword() {
             <div>
               <label
                 for="confirm-password"
-                class="block text-[13px] font-medium text-[#131a26] mb-1.5"
+                class="block text-[13px] font-medium text-[#131a26] dark:text-white mb-1.5"
               >
                 Confirm Password
               </label>
@@ -197,7 +224,7 @@ async function handleChangePassword() {
                 :type="showNewPassword ? 'text' : 'password'"
                 autocomplete="new-password"
                 placeholder="Re-enter new password"
-                class="w-full rounded-lg border border-[#e5e5e5] bg-white px-3.5 py-2.5 text-[14px] text-[#131a26] focus:border-[#10b981] focus:outline-none"
+                class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3.5 py-2.5 text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
               />
             </div>
 
@@ -221,7 +248,10 @@ async function handleChangePassword() {
       </div>
 
       <div class="mt-5 text-center">
-        <RouterLink to="/" class="text-[13px] text-[#687790] hover:text-[#131a26]">
+        <RouterLink
+          to="/"
+          class="text-[13px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white"
+        >
           ← Back to Public Status Page
         </RouterLink>
       </div>

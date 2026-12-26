@@ -313,11 +313,14 @@ async function confirmDeleteServer() {
     <div
       v-if="groupModalOpen"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-      @click.self="groupModalOpen = false"
     >
-      <div class="w-full max-w-sm rounded-xl bg-white border border-[#e5e5e5] shadow-xl overflow-hidden">
-        <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
-          <h2 class="text-[16px] font-bold text-[#131a26]">
+      <div
+        class="w-full max-w-sm rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] shadow-xl overflow-hidden"
+      >
+        <div
+          class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044] flex items-center justify-between"
+        >
+          <h2 class="text-[16px] font-bold text-[#131a26] dark:text-white">
             {{ editingGroup ? 'Rename Group' : 'Add Group' }}
           </h2>
           <button
@@ -385,10 +388,11 @@ async function confirmDeleteServer() {
     <div
       v-if="deletingGroup"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-      @click.self="deletingGroup = null"
     >
-      <div class="w-full max-w-sm rounded-xl bg-white border border-[#e5e5e5] p-5 shadow-xl">
-        <h3 class="text-[16px] font-bold text-[#131a26]">Delete Group?</h3>
+      <div
+        class="w-full max-w-sm rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] p-5 shadow-xl"
+      >
+        <h3 class="text-[16px] font-bold text-[#131a26] dark:text-white">Delete Group?</h3>
         <p class="mt-1.5 text-[13px] text-[#687790]">
           Remove <strong class="text-[#131a26]">{{ deletingGroup.name }}</strong> and all servers
           inside it? This cannot be undone.
@@ -416,10 +420,11 @@ async function confirmDeleteServer() {
     <div
       v-if="deletingServer"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-      @click.self="deletingServer = null"
     >
-      <div class="w-full max-w-sm rounded-xl bg-white border border-[#e5e5e5] p-5 shadow-xl">
-        <h3 class="text-[16px] font-bold text-[#131a26]">Delete Server?</h3>
+      <div
+        class="w-full max-w-sm rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] p-5 shadow-xl"
+      >
+        <h3 class="text-[16px] font-bold text-[#131a26] dark:text-white">Delete Server?</h3>
         <p class="mt-1.5 text-[13px] text-[#687790]">
           Remove <strong class="text-[#131a26]">{{ deletingServer.name }}</strong> and all its check
           history?

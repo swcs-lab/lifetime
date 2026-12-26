@@ -25,12 +25,18 @@ type Engine struct {
 	wg     sync.WaitGroup
 }
 
-// NewEngine creates a new monitor engine backed by SQLite.
+// NewEngine creates a new monitor engine backed by SQLite with a pooled HTTP transport for concurrent probes.
 func NewEngine(db *gorm.DB) *Engine {
+	transport := &http.Transport{
+		MaxIdleConns:        100,
+		MaxIdleConnsPerHost: 10,
+		IdleConnTimeout:     90 * time.Second,
+	}
 	return &Engine{
 		db: db,
 		client: &http.Client{
-			Timeout: 15 * time.Second,
+			Timeout:   15 * time.Second,
+			Transport: transport,
 		},
 	}
 }

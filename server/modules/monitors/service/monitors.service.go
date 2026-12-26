@@ -385,13 +385,14 @@ func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now ti
 	since := now.AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
 	var checks []model.MonitorCheck
 	_ = s.db.WithContext(ctx).
-		Select("status", "checked_at").
+		Select("status, response_time_ms, checked_at").
 		Where("monitor_id = ? AND checked_at >= ?", monitorID, since).
 		Find(&checks).Error
 
 	type dayAgg struct {
-		total int
-		up    int
+		total      int
+		up         int
+		latencySum int64
 	}
 	byDate := make(map[string]*dayAgg, days)
 	for i := range checks {
@@ -404,6 +405,7 @@ func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now ti
 		agg.total++
 		if checks[i].Status == "up" {
 			agg.up++
+			agg.latencySum += checks[i].ResponseTimeMs
 		}
 	}
 
@@ -413,14 +415,19 @@ func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now ti
 		agg := byDate[d]
 		if agg == nil || agg.total == 0 {
 			out = append(out, model.DailyRatio{
-				Date:  d,
-				Ratio: "0.000",
-				Label: "none",
-				Color: "grey",
+				Date:         d,
+				Ratio:        "0.000",
+				AvgLatencyMs: 0,
+				Label:        "none",
+				Color:        "grey",
 			})
 			continue
 		}
 		pct := (float64(agg.up) / float64(agg.total)) * 100.0
+		var avgLat int64
+		if agg.up > 0 {
+			avgLat = agg.latencySum / int64(agg.up)
+		}
 		label, color := "excellent", "green"
 		if pct < 95.0 {
 			label, color = "danger", "red"
@@ -428,10 +435,11 @@ func (s *Service) computeDailyRatios(ctx context.Context, monitorID uint, now ti
 			label, color = "warning", "orange"
 		}
 		out = append(out, model.DailyRatio{
-			Date:  d,
-			Ratio: fmt.Sprintf("%.3f", pct),
-			Label: label,
-			Color: color,
+			Date:         d,
+			Ratio:        fmt.Sprintf("%.3f", pct),
+			AvgLatencyMs: avgLat,
+			Label:        label,
+			Color:        color,
 		})
 	}
 	return out
@@ -455,7 +463,7 @@ func (s *Service) computeUptimeWindow(ctx context.Context, monitorID uint, from,
 	}
 	_ = q.Count(&total).Error
 	if total == 0 {
-		return "100.000%"
+		return "0.000%"
 	}
 	qUp := s.db.WithContext(ctx).Model(&model.MonitorCheck{}).Where("checked_at BETWEEN ? AND ? AND status = ?", from, to, "up")
 	if monitorID > 0 {
@@ -492,7 +500,7 @@ func (s *Service) buildResponseTimeSummary(ctx context.Context, monitorID uint, 
 			maxVal = v
 		}
 		points = append(points, model.ResponseTimePoint{
-			Timestamp: checks[i].CheckedAt.UTC().Format("Jan 02, 15:04"),
+			Timestamp: checks[i].CheckedAt.Local().Format("2006-01-02 15:04:05"),
 			ValueMs:   v,
 		})
 	}

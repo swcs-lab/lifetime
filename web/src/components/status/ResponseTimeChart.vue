@@ -73,7 +73,7 @@ const areaPath = computed(() => {
       <div
         v-if="hoveredPoint"
         :style="tooltipStyle"
-        class="pointer-events-none absolute -translate-x-1/2 -translate-y-[calc(100%+12px)] z-30 whitespace-nowrap rounded-lg bg-[#131a26] px-3 py-1.5 text-[12px] text-white shadow-lg"
+        class="pointer-events-none absolute -translate-x-1/2 -translate-y-[calc(100%+12px)] z-30 whitespace-nowrap rounded-lg bg-[#131a26] dark:bg-[#0b0f17] border border-white/10 px-3 py-1.5 text-[12px] text-white shadow-lg"
       >
         <div class="text-white/75">{{ hoveredPoint.timestamp }}</div>
         <div class="font-bold text-[#3bd671]">{{ hoveredPoint.value_ms }} ms</div>

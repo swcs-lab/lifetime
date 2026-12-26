@@ -17,7 +17,7 @@ const hovered = computed(() =>
 const tooltipStyle = computed(() => {
   if (hoveredIdx.value === null || props.ratios.length === 0) return {}
   const pct = ((hoveredIdx.value + 0.5) / props.ratios.length) * 100
-  const clamped = Math.min(Math.max(pct, 10), 90)
+  const clamped = Math.min(Math.max(pct, 12), 88)
   return { left: `${clamped}%` }
 })
 
@@ -30,7 +30,7 @@ function barColor(color: string): string {
     case 'red':
       return 'bg-[#df484a] hover:bg-[#d02427]'
     default:
-      return 'bg-[#e5e5e5] hover:bg-[#cfd4dc]'
+      return 'bg-[#e5e5e5] dark:bg-[#243044] hover:bg-[#cfd4dc] dark:hover:bg-[#334155]'
   }
 }
 
@@ -48,7 +48,7 @@ function statusText(item: DailyRatio): string {
     <div
       v-if="hovered"
       :style="tooltipStyle"
-      class="pointer-events-none absolute -top-2 -translate-x-1/2 -translate-y-full z-30 whitespace-nowrap rounded-lg bg-[#131a26] px-3 py-1.5 text-[12px] text-white shadow-lg"
+      class="pointer-events-none absolute -top-2 -translate-x-1/2 -translate-y-full z-30 whitespace-nowrap rounded-lg bg-[#131a26] dark:bg-[#0b0f17] border border-white/10 px-3 py-1.5 text-[12px] text-white shadow-lg"
     >
       <div class="font-semibold">{{ hovered.date }}</div>
       <div class="flex items-center gap-1.5 text-white/85">
@@ -63,11 +63,11 @@ function statusText(item: DailyRatio): string {
         />
         <span>{{ statusText(hovered) }}</span>
         <span v-if="hovered.label !== 'none'" class="font-bold text-white">
-          ({{ hovered.ratio }}%)
+          ({{ hovered.ratio }}% · {{ hovered.avg_latency_ms }} ms)
         </span>
       </div>
       <div
-        class="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-[#131a26]"
+        class="absolute left-1/2 top-full -translate-x-1/2 border-4 border-transparent border-t-[#131a26] dark:border-t-[#0b0f17]"
       />
     </div>
 
@@ -78,13 +78,13 @@ function statusText(item: DailyRatio): string {
         type="button"
         :aria-label="`${item.date}: ${item.ratio}%`"
         class="flex-1 h-full rounded-[2px] transition-all cursor-pointer focus:outline-none"
-        :class="[barColor(item.color), hoveredIdx === idx ? 'scale-y-110 ring-1 ring-[#131a26]/30' : '']"
+        :class="[barColor(item.color), hoveredIdx === idx ? 'scale-y-110 ring-1 ring-[#131a26]/30 dark:ring-white/40' : '']"
         @mouseenter="hoveredIdx = idx"
         @click="hoveredIdx = hoveredIdx === idx ? null : idx"
       />
     </div>
 
-    <div class="mt-1.5 flex items-center justify-between text-[12px] text-[#687790]">
+    <div class="mt-1.5 flex items-center justify-between text-[12px] text-[#687790] dark:text-[#94a3b8]">
       <span>90 days ago</span>
       <span>Today</span>
     </div>

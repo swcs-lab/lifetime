@@ -1,4 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { z } from 'zod'
+import { http, parseResponse } from '@/services/http'
 import { useAuthStore } from '@/stores/authStore'
 import { appRoutes } from '@/views/app/router'
 import { authRoutes } from '@/views/auth/router'
@@ -19,6 +21,25 @@ const router = createRouter({
   ],
 })
 
+let cachedSiteTitle = ''
+
+async function resolveSiteTitle(): Promise<string> {
+  if (cachedSiteTitle) return cachedSiteTitle
+  try {
+    const res = await parseResponse(
+      http.get('public/settings').json(),
+      z.object({
+        success: z.boolean(),
+        data: z.object({ site_title: z.string() }),
+      }),
+    )
+    cachedSiteTitle = res.data.site_title || 'Lifetime Status'
+    return cachedSiteTitle
+  } catch {
+    return 'Lifetime Status'
+  }
+}
+
 router.beforeEach(async (to) => {
   if (!to.meta.requiresAuth) return true
 
@@ -34,6 +55,24 @@ router.beforeEach(async (to) => {
     return '/login'
   }
   return true
+})
+
+router.afterEach(async (to) => {
+  if (typeof document === 'undefined') return
+  const siteTitle = await resolveSiteTitle()
+  const sectionMap: Record<string, string> = {
+    'status-history': 'History',
+    'status-calendar': 'Calendar',
+    'auth-login': 'Sign In',
+    'app-dashboard': 'Dashboard',
+    'app-analytics': 'Analytics',
+    'app-servers': 'Servers',
+    'app-reports': 'Reports',
+    'app-notifications': 'Notifications',
+    'app-settings': 'Settings',
+  }
+  const section = typeof to.name === 'string' ? sectionMap[to.name] : undefined
+  document.title = section ? `${section} · ${siteTitle}` : siteTitle
 })
 
 export default router

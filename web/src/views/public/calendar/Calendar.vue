@@ -1,9 +1,10 @@
 <script setup lang="ts">
 defineOptions({ name: 'StatusCalendarPage' })
 import { useQuery } from '@pinia/colada'
-import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import { fetchMonitorCalendar, type DailyRatio } from '@/services/status.service'
@@ -34,10 +35,11 @@ const ratioMap = computed(() => {
   return map
 })
 
+// Chronological left-to-right order (oldest month on the left, latest month on the right)
 const months = computed<MonthGrid[]>(() => {
   const list: MonthGrid[] = []
   const now = new Date()
-  for (let i = 0; i < 3; i++) {
+  for (let i = 2; i >= 0; i--) {
     const d = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (monthOffset.value * 3 + i), 1),
     )
@@ -71,7 +73,9 @@ function onMonitorChange(event: Event) {
 }
 
 function cellColor(ratio?: DailyRatio): string {
-  if (!ratio || ratio.label === 'none') return 'bg-[#f1f4f8] text-[#687790]'
+  if (!ratio || ratio.label === 'none') {
+    return 'bg-[#f1f4f8] dark:bg-[#1e293b] text-[#687790] dark:text-[#94a3b8]'
+  }
   switch (ratio.color) {
     case 'green':
       return 'bg-[#3bd671] text-white'
@@ -80,54 +84,65 @@ function cellColor(ratio?: DailyRatio): string {
     case 'red':
       return 'bg-[#df484a] text-white'
     default:
-      return 'bg-[#f1f4f8] text-[#687790]'
+      return 'bg-[#f1f4f8] dark:bg-[#1e293b] text-[#687790] dark:text-[#94a3b8]'
   }
 }
 </script>
 
 <template>
   <div class="min-h-screen flex flex-col">
-    <StatusHeader
-      title="Lifetime Status"
-      subtitle="Calendar View"
-      back-label="Back to monitor"
-      :back-to="`/${monitorId}`"
-    />
+    <AudioSplash />
+    <StatusHeader title="Lifetime Status" subtitle="Calendar View" />
 
     <main class="max-w-[980px] w-full mx-auto px-4 flex-1">
-      <div class="mt-2 mb-5">
-        <h2 class="text-[22px] font-bold text-[#131a26] mb-3">
+      <div class="mb-4">
+        <RouterLink
+          :to="`/${monitorId}`"
+          class="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
+        >
+          <ArrowLeft class="w-4 h-4" />
+          <span>Back to monitor</span>
+        </RouterLink>
+      </div>
+
+      <div class="mb-5">
+        <h2 class="text-[22px] font-bold text-[#131a26] dark:text-white mb-3">
           {{ calendarData?.monitor.name ?? 'Loading...' }}
         </h2>
 
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <select
-            id="calendar-monitor-chooser"
-            :value="monitorId"
-            class="px-3 py-2 rounded-lg border border-[#e5e5e5] bg-white text-[14px] text-[#131a26] w-full sm:w-auto sm:min-w-[240px]"
-            @change="onMonitorChange"
-          >
-            <option v-for="m in calendarData?.monitors" :key="m.id" :value="String(m.id)">
-              {{ m.name }}
-            </option>
-          </select>
+          <div class="relative w-full sm:w-auto sm:min-w-[240px]">
+            <select
+              id="calendar-monitor-chooser"
+              :value="monitorId"
+              class="appearance-none w-full pl-3.5 pr-9 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] text-[14px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
+              @change="onMonitorChange"
+            >
+              <option v-for="m in calendarData?.monitors" :key="m.id" :value="String(m.id)">
+                {{ m.name }}
+              </option>
+            </select>
+            <ChevronDown
+              class="w-4 h-4 text-[#687790] dark:text-[#94a3b8] pointer-events-none absolute right-3 top-1/2 -translate-y-1/2"
+            />
+          </div>
 
           <div class="flex items-center gap-2">
             <button
               type="button"
-              class="p-2 rounded-lg border border-[#e5e5e5] bg-white hover:bg-[#f1f4f8] text-[#131a26] cursor-pointer"
+              class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white cursor-pointer"
               @click="monthOffset += 1"
             >
               <ArrowLeft class="w-4 h-4" />
             </button>
             <div
-              class="px-3 py-1.5 rounded-lg border border-[#e5e5e5] bg-white text-[13px] font-medium text-[#131a26]"
+              class="px-3 py-1.5 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] text-[13px] font-medium text-[#131a26] dark:text-white"
             >
               3-Month Window
             </div>
             <button
               type="button"
-              class="p-2 rounded-lg border border-[#e5e5e5] bg-white hover:bg-[#f1f4f8] text-[#131a26] disabled:opacity-40 cursor-pointer"
+              class="p-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#131a26] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#131a26] dark:text-white disabled:opacity-40 cursor-pointer"
               :disabled="monthOffset === 0"
               @click="monthOffset = Math.max(0, monthOffset - 1)"
             >
@@ -137,14 +152,18 @@ function cellColor(ratio?: DailyRatio): string {
         </div>
       </div>
 
-      <div v-if="isPending" class="status-card p-8 text-center text-[#687790]">
+      <div v-if="isPending" class="status-card p-8 text-center text-[#687790] dark:text-[#94a3b8]">
         Loading calendar...
       </div>
 
       <div v-else class="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div v-for="month in months" :key="month.key" class="status-card p-4">
-          <h3 class="text-[15px] font-bold text-[#131a26] mb-3">{{ month.label }}</h3>
-          <div class="grid grid-cols-7 gap-1 text-center text-[11px] text-[#687790] mb-1.5">
+          <h3 class="text-[15px] font-bold text-[#131a26] dark:text-white mb-3">
+            {{ month.label }}
+          </h3>
+          <div
+            class="grid grid-cols-7 gap-1 text-center text-[11px] text-[#687790] dark:text-[#94a3b8] mb-1.5"
+          >
             <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
           </div>
           <div class="grid grid-cols-7 gap-1">
@@ -156,11 +175,15 @@ function cellColor(ratio?: DailyRatio): string {
             >
               <div
                 v-if="cell.day > 0 && hoveredCellKey === `${month.key}-${idx}` && cell.ratio"
-                class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 whitespace-nowrap rounded-md bg-[#131a26] px-2.5 py-1 text-[11px] text-white shadow-lg"
+                class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 z-30 whitespace-nowrap rounded-md bg-[#131a26] dark:bg-[#0b0f17] border border-white/10 px-2.5 py-1 text-[11px] text-white shadow-lg"
               >
                 <div class="font-semibold">{{ cell.ratio.date }}</div>
                 <div class="text-white/85">
-                  {{ cell.ratio.label === 'none' ? 'No data' : `${cell.ratio.ratio}% uptime` }}
+                  {{
+                    cell.ratio.label === 'none'
+                      ? 'No data'
+                      : `${cell.ratio.ratio}% · ${cell.ratio.avg_latency_ms} ms`
+                  }}
                 </div>
               </div>
 

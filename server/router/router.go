@@ -1,8 +1,11 @@
 package router
 
 import (
+	"bytes"
+	"html/template"
 	"io/fs"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -22,11 +25,23 @@ import (
 	"lifetime/server/modules/monitors"
 	"lifetime/server/modules/notifications"
 	"lifetime/server/modules/settings"
+	settingsService "lifetime/server/modules/settings/service"
 )
 
-// NewApp configures Fiber v2 routes, /ws/hot-reload, /api/v1 endpoints, and embedded Vue SPA serving.
-func NewApp(db *gorm.DB, webFS fs.FS, jwtSecret, version string, hotReload bool) *fiber.App {
+type htmlTemplateData struct {
+	Lang         string
+	Dir          string
+	Title        string
+	Description  string
+	SiteName     string
+	ThemeColor   string
+	Robots       string
+	CanonicalURL string
+	FaviconIco   string
+}
 
+// NewApp configures Fiber v2 routes, /ws/hot-reload, /api/v1 endpoints, and dynamic embedded Vue SPA serving.
+func NewApp(db *gorm.DB, webFS fs.FS, jwtSecret, version string, hotReload bool) *fiber.App {
 	app := fiber.New(fiber.Config{
 		AppName:               "Lifetime",
 		DisableStartupMessage: true,
@@ -80,13 +95,62 @@ func NewApp(db *gorm.DB, webFS fs.FS, jwtSecret, version string, hotReload bool)
 		return response.Error(c, fiber.StatusNotFound, "API endpoint not found", "not_found")
 	})
 
-	// Embedded Vue 3 SPA + static assets.
-	app.Use("/", filesystem.New(filesystem.Config{
-		Root:         http.FS(webFS),
-		Browse:       false,
-		Index:        "index.html",
-		NotFoundFile: "index.html",
-	}))
+	indexTmpl := loadIndexTemplate(webFS)
+	settingsSvc := settingsService.New(db)
+
+	renderSPA := func(c *fiber.Ctx) error {
+		siteTitle := settingsSvc.Get(c.UserContext(), "site_title", "Lifetime Status")
+		data := htmlTemplateData{
+			Lang:         "en",
+			Dir:          "ltr",
+			Title:        siteTitle,
+			Description:  "Real-time server uptime monitoring and service status powered by Lifetime (SWCS Foundation).",
+			SiteName:     siteTitle,
+			ThemeColor:   "#10b981",
+			Robots:       "index,follow",
+			CanonicalURL: c.BaseURL() + c.OriginalURL(),
+			FaviconIco:   "/favicon.ico",
+		}
+		if indexTmpl == nil {
+			return c.Status(fiber.StatusInternalServerError).SendString("index.html template missing")
+		}
+		var buf bytes.Buffer
+		if err := indexTmpl.Execute(&buf, data); err != nil {
+			return c.Status(fiber.StatusInternalServerError).SendString(err.Error())
+		}
+		c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+		return c.Send(buf.Bytes())
+	}
+
+	app.Get("/", renderSPA)
+
+	staticHandler := filesystem.New(filesystem.Config{
+		Root:   http.FS(webFS),
+		Browse: false,
+	})
+
+	app.Use("/", func(c *fiber.Ctx) error {
+		reqPath := strings.TrimPrefix(path.Clean(c.Path()), "/")
+		if reqPath != "" && reqPath != "." && reqPath != "index.html" {
+			if f, err := webFS.Open(reqPath); err == nil {
+				_ = f.Close()
+				return staticHandler(c)
+			}
+		}
+		return renderSPA(c)
+	})
 
 	return app
+}
+
+func loadIndexTemplate(webFS fs.FS) *template.Template {
+	raw, err := fs.ReadFile(webFS, "index.html")
+	if err != nil {
+		return nil
+	}
+	tmpl, err := template.New("index.html").Parse(string(raw))
+	if err != nil {
+		return nil
+	}
+	return tmpl
 }

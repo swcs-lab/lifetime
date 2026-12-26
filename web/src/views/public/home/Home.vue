@@ -2,9 +2,9 @@
 defineOptions({ name: 'StatusHomePage' })
 import { useQuery } from '@pinia/colada'
 import { Calendar as CalendarIcon } from 'lucide-vue-next'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import FloatingStats from '@/components/status/FloatingStats.vue'
+import AudioSplash from '@/components/status/AudioSplash.vue'
 import StatusFooter from '@/components/status/StatusFooter.vue'
 import StatusHeader from '@/components/status/StatusHeader.vue'
 import UptimeBar90 from '@/components/status/UptimeBar90.vue'
@@ -31,6 +31,15 @@ const { data: feed } = useQuery({
     return fetchEventFeed(from.toISOString(), to.toISOString())
   },
 })
+
+watch(
+  () => [overview.value?.down_count, statusStore.soundUnlocked] as const,
+  ([downCount, unlocked]) => {
+    if (unlocked && (downCount ?? 0) > 0) {
+      statusStore.playAlarm()
+    }
+  },
+)
 
 let timer: number | undefined
 onMounted(() => {
@@ -80,6 +89,8 @@ const formattedUpdated = computed(() => {
 
 <template>
   <div class="min-h-screen flex flex-col">
+    <AudioSplash />
+
     <StatusHeader
       :title="overview?.title ?? 'Lifetime Status'"
       subtitle="Service status"
@@ -105,17 +116,17 @@ const formattedUpdated = computed(() => {
                 !overview || overview.total_count === 0 || overview.overall_status === 'paused',
             }"
           />
-          <h2 class="text-[22px] font-bold text-[#131a26] m-0">
+          <h2 class="text-[22px] font-bold text-[#131a26] dark:text-white m-0">
             {{ overallHeadline }}
           </h2>
         </div>
 
-        <div class="text-[14px] text-[#687790] max-w-md sm:text-right">
+        <div class="text-[14px] text-[#687790] dark:text-[#94a3b8] max-w-md sm:text-right">
           <template v-if="overview?.latest_downtime">
             It was recorded (for the monitor
-            <strong class="text-[#131a26]">{{ overview.latest_downtime.monitor_name }}</strong>)
+            <strong class="text-[#131a26] dark:text-white">{{ overview.latest_downtime.monitor_name }}</strong>)
             on {{ overview.latest_downtime.recorded_at }} and the downtime lasted for
-            <strong class="text-[#131a26]">{{ overview.latest_downtime.duration }}</strong>.
+            <strong class="text-[#131a26] dark:text-white">{{ overview.latest_downtime.duration }}</strong>.
           </template>
           <template v-else> No downtime recorded. </template>
         </div>
@@ -124,14 +135,14 @@ const formattedUpdated = computed(() => {
       <!-- Monitors List Grouped (non-accordion) -->
       <section id="monitors" class="mb-7">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 class="text-[18px] font-bold text-[#131a26]">
+          <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white">
             Uptime
-            <small class="text-[#687790] font-normal ml-1">Last 90 days</small>
+            <small class="text-[#687790] dark:text-[#94a3b8] font-normal ml-1">Last 90 days</small>
           </h2>
           <RouterLink
             v-if="firstMonitorId"
             :to="`/${firstMonitorId}/calendar`"
-            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] hover:text-[#131a26] transition-colors"
+            class="inline-flex items-center gap-1.5 text-[14px] text-[#687790] dark:text-[#94a3b8] hover:text-[#131a26] dark:hover:text-white transition-colors"
           >
             <CalendarIcon class="w-4 h-4" />
             <span>Calendar</span>
@@ -140,14 +151,14 @@ const formattedUpdated = computed(() => {
 
         <div v-if="isPending" class="status-card p-6 space-y-4">
           <div v-for="n in 3" :key="n" class="space-y-2 animate-pulse">
-            <div class="h-4 w-44 bg-[#e5e5e5] rounded" />
-            <div class="h-8 w-full bg-[#f0f2f5] rounded" />
+            <div class="h-4 w-44 bg-[#e5e5e5] dark:bg-[#243044] rounded" />
+            <div class="h-8 w-full bg-[#f0f2f5] dark:bg-[#1e293b] rounded" />
           </div>
         </div>
 
         <div
           v-else-if="groupedMonitors.length === 0"
-          class="status-card p-8 text-center text-[14px] text-[#687790]"
+          class="status-card p-8 text-center text-[14px] text-[#687790] dark:text-[#94a3b8]"
         >
           No monitors configured yet.
           <RouterLink to="/login" class="text-[#10b981] font-medium hover:underline ml-1">
@@ -157,24 +168,28 @@ const formattedUpdated = computed(() => {
 
         <div v-else class="space-y-5">
           <div v-for="grp in groupedMonitors" :key="grp.groupName" class="status-card overflow-hidden">
-            <div class="px-5 py-3 bg-[#f8f9fb] border-b border-[#e5e5e5] flex items-center justify-between">
-              <h3 class="text-[14px] font-bold text-[#131a26]">{{ grp.groupName }}</h3>
-              <span class="text-[12px] text-[#687790]">
+            <div
+              class="px-5 py-3 bg-[#f8f9fb] dark:bg-[#182130] border-b border-[#e5e5e5] dark:border-[#243044] flex items-center justify-between"
+            >
+              <h3 class="text-[14px] font-bold text-[#131a26] dark:text-white">{{ grp.groupName }}</h3>
+              <span class="text-[12px] text-[#687790] dark:text-[#94a3b8]">
                 {{ grp.monitors.length }} server{{ grp.monitors.length > 1 ? 's' : '' }}
               </span>
             </div>
 
-            <div class="divide-y divide-[#e5e5e5]">
+            <div class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
               <div v-for="m in grp.monitors" :key="m.id" class="p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <div class="flex items-center gap-2.5 min-w-0">
                     <RouterLink
                       :to="`/${m.id}`"
-                      class="text-[16px] font-bold text-[#131a26] hover:text-[#26b859] transition-colors truncate"
+                      class="text-[16px] font-bold text-[#131a26] dark:text-white hover:text-[#26b859] transition-colors truncate"
                     >
                       {{ m.name }}
                     </RouterLink>
-                    <span class="text-[13px] text-[#687790]">{{ m.uptime_90_days }}</span>
+                    <span class="text-[13px] text-[#687790] dark:text-[#94a3b8]">
+                      {{ m.uptime_90_days }}
+                    </span>
                   </div>
 
                   <div class="flex items-center gap-2">
@@ -183,7 +198,7 @@ const formattedUpdated = computed(() => {
                       :class="{
                         'text-[#26b859]': m.status === 'up',
                         'text-[#df484a]': m.status === 'down',
-                        'text-[#687790]': m.status === 'paused',
+                        'text-[#687790] dark:text-[#94a3b8]': m.status === 'paused',
                       }"
                     >
                       <span
@@ -208,32 +223,34 @@ const formattedUpdated = computed(() => {
 
       <!-- Overall Uptime -->
       <section class="mb-7">
-        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">Overall Uptime</h2>
+        <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white mb-3">Overall Uptime</h2>
         <div class="status-card p-5">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:divide-x sm:divide-[#e5e5e5]">
+          <div
+            class="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:divide-x sm:divide-[#e5e5e5] dark:sm:divide-[#243044]"
+          >
             <div class="sm:pr-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ overview?.overall_uptime.last_24_hours ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_uptime.last_24_hours ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 24 hours</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 24 hours</div>
             </div>
             <div class="sm:px-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ overview?.overall_uptime.last_7_days ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_uptime.last_7_days ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 7 days</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 7 days</div>
             </div>
             <div class="sm:px-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ overview?.overall_uptime.last_30_days ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_uptime.last_30_days ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 30 days</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 30 days</div>
             </div>
             <div class="sm:pl-4">
-              <div class="text-[18px] font-bold text-[#131a26]">
-                {{ overview?.overall_uptime.last_90_days ?? '100.000%' }}
+              <div class="text-[18px] font-bold text-[#131a26] dark:text-white">
+                {{ overview?.overall_uptime.last_90_days ?? '0.000%' }}
               </div>
-              <div class="text-[13px] text-[#687790]">Last 90 days</div>
+              <div class="text-[13px] text-[#687790] dark:text-[#94a3b8]">Last 90 days</div>
             </div>
           </div>
         </div>
@@ -241,14 +258,14 @@ const formattedUpdated = computed(() => {
 
       <!-- Status Updates (Last 7 days) -->
       <section id="announcements">
-        <h2 class="text-[18px] font-bold text-[#131a26] mb-3">
+        <h2 class="text-[18px] font-bold text-[#131a26] dark:text-white mb-3">
           Status updates
-          <small class="text-[#687790] font-normal ml-1">Last 7 days</small>
+          <small class="text-[#687790] dark:text-[#94a3b8] font-normal ml-1">Last 7 days</small>
         </h2>
         <div class="status-card p-6">
           <div
             v-if="!feed || (feed.announcements.length === 0 && feed.events.length === 0)"
-            class="text-center text-[14px] text-[#687790]"
+            class="text-center text-[14px] text-[#687790] dark:text-[#94a3b8]"
           >
             There are no updates in the last 7 days.
             <RouterLink to="/history" class="text-[#26b859] hover:underline ml-1">
@@ -259,7 +276,7 @@ const formattedUpdated = computed(() => {
             <div
               v-for="ev in feed.events.slice(0, 5)"
               :key="ev.id"
-              class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e5e5] last:border-b-0 last:pb-0 text-[14px]"
+              class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#e5e5e5] dark:border-[#243044] last:border-b-0 last:pb-0 text-[14px]"
             >
               <div class="flex items-center gap-2">
                 <span
@@ -272,12 +289,15 @@ const formattedUpdated = computed(() => {
                 >
                   {{ ev.label }}
                 </span>
-                <RouterLink :to="`/${ev.monitor_id}`" class="font-bold text-[#131a26] hover:underline">
+                <RouterLink
+                  :to="`/${ev.monitor_id}`"
+                  class="font-bold text-[#131a26] dark:text-white hover:underline"
+                >
                   {{ ev.monitor_name }}
                 </RouterLink>
-                <span class="text-[#687790]">— {{ ev.reason_short }}</span>
+                <span class="text-[#687790] dark:text-[#94a3b8]">— {{ ev.reason_short }}</span>
               </div>
-              <span class="text-[12px] text-[#687790]">{{ ev.date }}</span>
+              <span class="text-[12px] text-[#687790] dark:text-[#94a3b8]">{{ ev.date }}</span>
             </div>
             <div class="pt-2 text-center">
               <RouterLink to="/history" class="text-[14px] text-[#26b859] hover:underline">
@@ -290,14 +310,5 @@ const formattedUpdated = computed(() => {
     </main>
 
     <StatusFooter />
-
-    <FloatingStats
-      v-if="overview"
-      :overall-status="overview.overall_status"
-      :total="overview.total_count"
-      :up="overview.up_count"
-      :down="overview.down_count"
-      :paused="overview.paused_count"
-    />
   </div>
 </template>

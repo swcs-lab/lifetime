@@ -73,15 +73,20 @@ function submit() {
   <div
     v-if="open"
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
-    @click.self="emit('close')"
   >
-    <div class="w-full max-w-md rounded-xl bg-white border border-[#e5e5e5] shadow-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
+    <div
+      class="w-full max-w-md rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] shadow-xl overflow-hidden"
+    >
+      <div
+        class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044] flex items-center justify-between"
+      >
         <div>
-          <h2 class="text-[17px] font-bold text-[#131a26]">
+          <h2 class="text-[17px] font-bold text-[#131a26] dark:text-white">
             {{ editing ? 'Edit Server' : 'Add Server' }}
           </h2>
-          <p v-if="groupName" class="text-[12px] text-[#687790]">Group: {{ groupName }}</p>
+          <p v-if="groupName" class="text-[12px] text-[#687790] dark:text-[#94a3b8]">
+            Group: {{ groupName }}
+          </p>
         </div>
         <button
           type="button"

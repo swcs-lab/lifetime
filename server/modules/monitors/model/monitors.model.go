@@ -70,10 +70,11 @@ type Announcement struct {
 
 // DailyRatio represents one day's uptime bar in the 90-day strip or calendar view.
 type DailyRatio struct {
-	Date  string `json:"date"`
-	Ratio string `json:"ratio"`
-	Label string `json:"label"` // excellent, warning, danger, none
-	Color string `json:"color"` // green, orange, red, grey
+	Date         string `json:"date"`
+	Ratio        string `json:"ratio"`
+	AvgLatencyMs int64  `json:"avg_latency_ms"`
+	Label        string `json:"label"` // excellent, warning, danger, none
+	Color        string `json:"color"` // green, orange, red, grey
 }
 
 // OverallUptime summarizes uptime percentages across standard windows.
