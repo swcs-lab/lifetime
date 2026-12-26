@@ -85,7 +85,7 @@ async function handleChangePassword() {
       <div class="flex flex-col items-center mb-6 text-center">
         <RouterLink to="/" class="flex items-center gap-2.5 mb-2">
           <img
-            src="/logo.png"
+            src="/logo.svg"
             alt="Lifetime Logo"
             class="w-10 h-10 rounded-xl object-cover shadow-sm"
           />

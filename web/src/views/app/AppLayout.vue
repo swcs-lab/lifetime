@@ -45,7 +45,7 @@ function handleLogout() {
       class="lg:hidden sticky top-0 z-30 bg-white border-b border-[#e5e5e5] px-4 py-3 flex items-center justify-between"
     >
       <RouterLink to="/app/dashboard" class="flex items-center gap-2">
-        <img src="/logo.png" alt="Lifetime Logo" class="w-8 h-8 rounded-lg object-cover" />
+        <img src="/logo.svg" alt="Lifetime Logo" class="w-8 h-8 rounded-lg object-cover" />
         <span class="font-bold text-[16px]">Lifetime</span>
       </RouterLink>
 
@@ -74,7 +74,7 @@ function handleLogout() {
       <div class="px-5 py-4 border-b border-[#e5e5e5] flex items-center justify-between">
         <RouterLink to="/app/dashboard" class="flex items-center gap-2.5" @click="mobileOpen = false">
           <img
-            src="/logo.png"
+            src="/logo.svg"
             alt="Lifetime Logo"
             class="w-8 h-8 rounded-lg object-cover shadow-sm"
           />
