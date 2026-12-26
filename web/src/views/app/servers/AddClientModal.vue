@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { useQuery, useQueryCache } from '@pinia/colada'
-import { ChevronDown, KeyRound, Plus, Terminal, Trash2, X } from 'lucide-vue-next'
+import { ChevronDown, FolderPlus, KeyRound, Plus, Terminal, Trash2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { z } from 'zod'
 import CodeEditor from '@/components/common/CodeEditor.vue'
-import { createApiKey, listApiKeys, type ServerGroup } from '@/services/admin.service'
+import {
+  createApiKey,
+  createServerGroup,
+  listApiKeys,
+  type ServerGroup,
+} from '@/services/admin.service'
 
 interface Props {
   open: boolean
@@ -20,6 +25,7 @@ interface ClientRow {
 const props = defineProps<Props>()
 const emit = defineEmits<{
   close: []
+  groupCreated: []
 }>()
 
 const queryCache = useQueryCache()
@@ -41,6 +47,43 @@ const quickKeyModalOpen = ref(false)
 const quickKeyName = ref('')
 const quickKeySaving = ref(false)
 const quickKeyError = ref('')
+
+// Quick "Add Group" inline modal
+const quickGroupModalOpen = ref(false)
+const quickGroupRowIdx = ref(0)
+const quickGroupName = ref('')
+const quickGroupSaving = ref(false)
+const quickGroupError = ref('')
+
+function openQuickGroupModal(idx: number) {
+  quickGroupRowIdx.value = idx
+  quickGroupName.value = ''
+  quickGroupError.value = ''
+  quickGroupModalOpen.value = true
+}
+
+async function handleCreateQuickGroup() {
+  quickGroupError.value = ''
+  const name = quickGroupName.value.trim()
+  if (name.length < 2) {
+    quickGroupError.value = 'Group name must be at least 2 characters'
+    return
+  }
+  quickGroupSaving.value = true
+  try {
+    const created = await createServerGroup(name)
+    await queryCache.invalidateQueries({ key: ['app-admin-groups'] })
+    emit('groupCreated')
+    if (rows.value[quickGroupRowIdx.value]) {
+      rows.value[quickGroupRowIdx.value]!.groupId = created.id
+    }
+    quickGroupModalOpen.value = false
+  } catch {
+    quickGroupError.value = 'Failed to create group.'
+  } finally {
+    quickGroupSaving.value = false
+  }
+}
 
 watch(
   () => props.open,
@@ -236,20 +279,30 @@ function handleGenerate() {
               </thead>
               <tbody class="divide-y divide-[#e5e5e5] dark:divide-[#243044]">
                 <tr v-for="(row, idx) in rows" :key="idx">
-                  <td class="p-2 min-w-[150px]">
-                    <div class="relative">
-                      <select
-                        v-model="row.groupId"
-                        class="appearance-none w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] pl-2.5 pr-8 py-1.5 text-[12px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
+                  <td class="p-2 min-w-[190px]">
+                    <div class="flex items-center gap-1.5">
+                      <div class="relative flex-1 min-w-0">
+                        <select
+                          v-model="row.groupId"
+                          class="appearance-none w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] pl-2.5 pr-7 py-1.5 text-[12px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none cursor-pointer"
+                        >
+                          <option value="" disabled>Select group</option>
+                          <option v-for="g in groups" :key="g.id" :value="g.id">
+                            {{ g.name }}
+                          </option>
+                        </select>
+                        <ChevronDown
+                          class="w-3.5 h-3.5 text-[#687790] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        title="Add Group"
+                        class="p-1.5 rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-[#f8f9fb] dark:bg-[#0b0f17] hover:bg-[#f1f4f8] dark:hover:bg-[#1e293b] text-[#10b981] shrink-0 cursor-pointer"
+                        @click="openQuickGroupModal(idx)"
                       >
-                        <option value="" disabled>Select group</option>
-                        <option v-for="g in groups" :key="g.id" :value="g.id">
-                          {{ g.name }}
-                        </option>
-                      </select>
-                      <ChevronDown
-                        class="w-3.5 h-3.5 text-[#687790] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
-                      />
+                        <FolderPlus class="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </td>
                   <td class="p-2 min-w-[150px]">
@@ -370,6 +423,71 @@ function handleGenerate() {
 
           <CodeEditor :model-value="activeSnippet" :language="activeLanguage" max-height="260px" />
         </div>
+      </div>
+    </div>
+
+    <!-- Quick Add Group Sub-Modal -->
+    <div
+      v-if="quickGroupModalOpen"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-4"
+    >
+      <div
+        class="w-full max-w-sm rounded-xl bg-white dark:bg-[#131a26] border border-[#e5e5e5] dark:border-[#243044] shadow-xl overflow-hidden"
+      >
+        <div
+          class="px-5 py-4 border-b border-[#e5e5e5] dark:border-[#243044] flex items-center justify-between"
+        >
+          <h3 class="text-[15px] font-bold text-[#131a26] dark:text-white">Quick Add Group</h3>
+          <button
+            type="button"
+            class="p-1 rounded-lg text-[#687790] hover:text-[#131a26] dark:hover:text-white cursor-pointer"
+            @click="quickGroupModalOpen = false"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <form class="p-5 space-y-4" @submit.prevent="handleCreateQuickGroup">
+          <div>
+            <label
+              for="quick-group-name"
+              class="block text-[12px] font-medium text-[#131a26] dark:text-white mb-1"
+            >
+              Group Name <span class="text-[#df484a]">*</span>
+            </label>
+            <input
+              id="quick-group-name"
+              v-model="quickGroupName"
+              type="text"
+              placeholder="e.g. Internal Services"
+              class="w-full rounded-lg border border-[#e5e5e5] dark:border-[#243044] bg-white dark:bg-[#0b0f17] px-3 py-2 text-[13px] text-[#131a26] dark:text-white focus:border-[#10b981] focus:outline-none"
+            />
+          </div>
+
+          <div
+            v-if="quickGroupError"
+            class="rounded-lg bg-[#df484a]/10 border border-[#df484a]/20 px-3 py-2 text-[12px] text-[#df484a]"
+          >
+            {{ quickGroupError }}
+          </div>
+
+          <div class="flex justify-end gap-2">
+            <button
+              type="button"
+              class="px-3.5 py-2 rounded-lg border border-[#e5e5e5] dark:border-[#243044] text-[13px] text-[#687790] dark:text-[#94a3b8] cursor-pointer"
+              @click="quickGroupModalOpen = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              :disabled="quickGroupSaving"
+              class="px-4 py-2 rounded-lg bg-[#10b981] hover:bg-[#059669] disabled:opacity-60 text-white text-[13px] font-medium cursor-pointer"
+            >
+              {{ quickGroupSaving ? 'Saving...' : 'Create & Select' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 

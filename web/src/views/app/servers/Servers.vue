@@ -448,6 +448,7 @@ async function confirmDeleteServer() {
       :open="clientModalOpen"
       :groups="groups ?? []"
       @close="clientModalOpen = false"
+      @group-created="refetch()"
     />
 
     <!-- Delete Group Confirmation -->
